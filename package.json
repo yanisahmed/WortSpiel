@@ -14,7 +14,8 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "seed": "tsx --env-file=.env.local --conditions=react-server scripts/seed.ts",
-    "seed:validate": "tsx scripts/validate-vocabulary.ts"
+    "seed:validate": "tsx scripts/validate-vocabulary.ts",
+    "peek:card": "tsx --env-file=.env.local --conditions=react-server scripts/peek-card.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.3",

@@ -52,16 +52,54 @@ export function FlashcardSession({
   const answeredCardRef = useRef(false);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleSpeechResult = useCallback(
-    (result: { transcript: string; alternatives: string[] }) => {
-      void submitAnswer(result.transcript, result.alternatives);
-    },
-    // `submitAnswer` is stable through useCallback below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  /**
+   * The microphone hook keeps its `onResult` callback in a ref, so the
+   * callback identity does not matter to it. The ref below breaks the
+   * circular dependency between the hook and `submitAnswer`: the hook is
+   * created first, and `submitAnswer` is registered with it afterwards.
+   */
+  const submitAnswerRef = useRef<
+    (transcript: string, alternatives?: string[]) => Promise<void>
+  >(async () => {});
 
-  const speech = useSpeechRecognition({ onResult: handleSpeechResult });
+  const speech = useSpeechRecognition({
+    onResult: (result) => {
+      void submitAnswerRef.current(result.transcript, result.alternatives);
+    },
+  });
+
+  // The hook returns a fresh object on every render, so the callbacks below
+ // read `reset` through a ref instead of depending on the whole object.
+  const resetSpeechRef = useRef<() => void>(() => {});
+  resetSpeechRef.current = speech.reset;
+
+  /**
+   * Re-sync the client with the card the server considers current.
+   *
+   * The server is authoritative about which card is next. When the two
+   * disagree — for example after a duplicated submission — the client
+   * fetches the real card instead of guessing.
+   */
+  const resyncCard = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/session/${sessionId}/card`, {
+        headers: withAnonymousId(),
+      });
+
+      if (!response.ok) {
+        return;
+      }
+
+      const data = (await response.json()) as { card: CardPayload };
+      setCard(data.card);
+      setReveal(null);
+      setVerdict(null);
+      setWasRevealed(false);
+      answeredCardRef.current = false;
+    } catch {
+      // Keep the current card; the learner can retry the answer.
+    }
+  }, [sessionId]);
 
   /**
    * Move to the next card once the success animation has played.
@@ -81,9 +119,9 @@ export function FlashcardSession({
       setWasRevealed(false);
       setShowArticleHint(false);
       answeredCardRef.current = false;
-      speech.reset();
+      resetSpeechRef.current();
     }, AUTO_ADVANCE_DELAY_MS);
-  }, [router, sessionId, speech]);
+  }, [router, sessionId]);
 
   /**
    * Submit an answer to the server and apply the verdict.
@@ -115,9 +153,12 @@ export function FlashcardSession({
           } | null;
 
           if (response.status === 409) {
-            // The card already advanced — nothing to do.
+            // The card already advanced on the server. The local index is
+            // stale, so re-sync with the server and let the learner retry.
             answeredCardRef.current = false;
             setIsSubmitting(false);
+            resetSpeechRef.current();
+            void resyncCard();
             return;
           }
 
@@ -131,9 +172,15 @@ export function FlashcardSession({
 
         if (result.verdict === 'correct') {
           scheduleAdvance(result);
+        } else {
+          // The microphone entered `processing` when the final transcript
+          // arrived. Leave that state for every other verdict, otherwise the
+          // button stays stuck on "Checking your answer…".
+          resetSpeechRef.current();
         }
       } catch (submitError) {
         answeredCardRef.current = false;
+        resetSpeechRef.current();
         setError(
           submitError instanceof Error
             ? submitError.message
@@ -143,8 +190,11 @@ export function FlashcardSession({
         setIsSubmitting(false);
       }
     },
-    [card.index, isSubmitting, scheduleAdvance, sessionId],
+    [card.index, isSubmitting, resyncCard, scheduleAdvance, sessionId],
   );
+
+  // Register the current implementation for the microphone callback.
+  submitAnswerRef.current = submitAnswer;
 
   // Clean up any pending auto-advance timer on unmount.
   useEffect(() => {
@@ -163,7 +213,7 @@ export function FlashcardSession({
     setVerdict(null);
     setWasRevealed(false);
     answeredCardRef.current = false;
-    speech.reset();
+    resetSpeechRef.current();
   }
 
   /**
@@ -171,6 +221,7 @@ export function FlashcardSession({
    */
   function handleContinue() {
     answeredCardRef.current = false;
+    resetSpeechRef.current();
 
     if (card.index + 1 >= card.total) {
       void fetch(`/api/session/${sessionId}/complete`, {
@@ -191,6 +242,7 @@ export function FlashcardSession({
   function handleReveal() {
     setWasRevealed(true);
     setVerdict('incorrect');
+    resetSpeechRef.current();
     void fetch(`/api/session/${sessionId}/answer`, {
       method: 'POST',
       headers: withAnonymousId(),
