@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.local
+.env*.local
+*.log
+devserver_out.txt
+lint_out.txt
+.DS_Store
+tsconfig.tsbuildinfo
+next-env.d.ts
+.vercel

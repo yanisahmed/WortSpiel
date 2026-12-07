@@ -1,0 +1,43 @@
+import 'server-only';
+
+import mongoose, { Schema, type InferSchemaType, type Model } from 'mongoose';
+
+/**
+ * A practice session.
+ *
+ * The card queue is snapshotted at creation time so a lesson stays stable
+ * even if the vocabulary collection changes mid-session.
+ */
+const sessionSchema = new Schema(
+  {
+    anonymousId: { type: String, required: true, index: true },
+    mode: { type: String, enum: ['speak', 'review'], default: 'speak' },
+    level: { type: String, enum: ['A1', 'A2', 'B1'], required: false },
+    topic: { type: String },
+    cardIds: [{ type: Schema.Types.ObjectId, ref: 'Vocabulary' }],
+    currentIndex: { type: Number, default: 0, min: 0 },
+    status: {
+      type: String,
+      enum: ['active', 'completed', 'abandoned'],
+      default: 'active',
+    },
+    totalWords: { type: Number, default: 0, min: 0 },
+    correctCount: { type: Number, default: 0, min: 0 },
+    incorrectCount: { type: Number, default: 0, min: 0 },
+    accuracy: { type: Number, default: 0, min: 0, max: 1 },
+    mistakes: [{ type: Schema.Types.ObjectId, ref: 'Vocabulary' }],
+    newWords: [{ type: Schema.Types.ObjectId, ref: 'Vocabulary' }],
+    mistakesFixed: { type: Number, default: 0, min: 0 },
+    startedAt: { type: Date, default: () => new Date() },
+    completedAt: { type: Date },
+  },
+  { timestamps: true },
+);
+
+sessionSchema.index({ anonymousId: 1, status: 1, createdAt: -1 });
+
+export type SessionDocument = InferSchemaType<typeof sessionSchema>;
+
+export const Session: Model<SessionDocument> =
+  (mongoose.models.Session as Model<SessionDocument> | undefined) ??
+  mongoose.model<SessionDocument>('Session', sessionSchema);

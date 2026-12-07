@@ -1,0 +1,347 @@
+# WortSpiel
+
+**German speaking flashcards for Bangla speakers.**
+
+WortSpiel shows you a Bangla word — **পানি** — and asks you to *say* the German
+translation: **das Wasser**. It listens through your microphone, checks what you
+said, and moves on automatically when you get it right.
+
+It is built for people whose first language is Bangla and who are learning
+German (A1 → B1, including Goethe-Zertifikat B1 preparation).
+
+---
+
+## Table of contents
+
+- [What it does](#what-it-does)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Environment variables](#environment-variables)
+- [Seeding the vocabulary](#seeding-the-vocabulary)
+- [Running the tests](#running-the-tests)
+- [Project structure](#project-structure)
+- [Speech recognition: how it works and its limits](#speech-recognition-how-it-works-and-its-limits)
+- [Privacy](#privacy)
+- [Design decisions](#design-decisions)
+- [Deployment](#deployment)
+- [Roadmap](#roadmap)
+
+---
+
+## What it does
+
+The core loop is one word at a time:
+
+1. A Bangla word appears on the card, with the level (A1/A2/B1), the topic and
+   the lesson progress (`7 of 20`).
+2. The instruction reads **"জার্মান শব্দটি বলুন"** — *say the German word*.
+3. You tap the microphone and speak. The microphone is only requested at that
+   moment, never on page load.
+4. The transcript is validated against the accepted German answers.
+5. **Correct** → a green success state, a short animation, and the app advances
+   by itself after about a second. You never press "Next" after a right answer.
+6. **Wrong** → the correct German word, a pronunciation guide, a button to hear
+   it spoken, and an example sentence with its Bangla translation. You can
+   **Try again** or **Continue**.
+
+Two learning modes ship in the MVP:
+
+- **Speak German** — a fresh lesson drawn from the level and topic you pick.
+- **Review Mistakes** — re-practice the words you got wrong until you recall
+  them. A word leaves the list as soon as you say it correctly.
+
+Text practice is always available, so the app is fully usable when speech
+recognition is unavailable or the microphone is blocked.
+
+---
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 15 (App Router, React 19, TypeScript strict) |
+| Styling | Tailwind CSS with CSS-variable design tokens |
+| Components | shadcn/ui primitives, restyled for WortSpiel |
+| Animation | Motion for React (`motion`) |
+| Icons | Lucide React |
+| Database | MongoDB Atlas via Mongoose 8 |
+| Speech input | Web Speech API (`de-DE`), behind a provider interface |
+| Speech output | Browser SpeechSynthesis with a German voice |
+| Tests | Vitest + React Testing Library, Playwright for the smoke test |
+
+There is no separate backend, no Redis, no paid AI API. The Next.js API routes
+are the backend.
+
+---
+
+## Getting started
+
+**Requirements:** Node.js 20.19+ or 22.13+ and npm. A MongoDB instance —
+either [MongoDB Atlas](https://www.mongodb.com/atlas) (the free M0 tier is
+enough) or a local install.
+
+```bash
+# 1. Install the dependencies
+npm install
+
+# 2. Configure the environment
+cp .env.example .env.local
+# then edit .env.local and set MONGODB_URI
+
+# 3. Validate and load the vocabulary (300 words)
+npm run seed:validate
+npm run seed
+
+# 4. Start the development server
+npm run dev
+```
+
+Open **http://localhost:3000**.
+
+> **PowerShell note:** on Windows, `npm` may be blocked by the execution
+> policy. Use `npm.cmd` instead (`npm.cmd run dev`).
+
+---
+
+## Environment variables
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `MONGODB_URI` | Yes | MongoDB connection string. A local `mongodb://127.0.0.1:27017/wortspiel` works for development; an Atlas SRV string for production. Server-only — never exposed to the browser. |
+
+That is the only variable. There are no API keys because there is no paid API.
+
+---
+
+## Seeding the vocabulary
+
+The dataset lives in `src/data/vocabulary/` as typed TypeScript files —
+`a1.ts`, `a2.ts`, `b1.ts` — with a shared topic taxonomy in `topics.ts`. It
+contains **300 words: 100 per level**, spread across 13 topics. Every item has
+a Bangla meaning, the German word, an article for nouns, a part of speech, a
+pronunciation guide, a German example sentence and its Bangla translation.
+
+```bash
+npm run seed:validate   # structural checks — no database needed
+npm run seed            # upsert into MongoDB (idempotent)
+```
+
+`seed:validate` checks the level counts (100/100/100), required fields, article
+and part-of-speech consistency, duplicate Bangla words within a level, and
+example-sentence coverage. It exits with code 1 when it finds a problem, so it
+can gate a deployment.
+
+Seeding is an **upsert** keyed by `level + topic + bangla`, so it is safe to run
+repeatedly and the dataset can be extended over time. A second run reports
+`0 document(s) inserted or updated`, and the collection stays at exactly 300
+documents.
+
+The `seed` script runs under Node's `react-server` condition and loads
+`.env.local`, because the repository layer is guarded by `import 'server-only'`:
+
+```bash
+tsx --env-file=.env.local --conditions=react-server scripts/seed.ts
+```
+
+### Adding a word
+
+Add an entry to the relevant level file, run `npm run seed:validate`, then
+`npm run seed`. The validator will tell you if the article, the part of speech
+or the example sentence is missing.
+
+---
+
+## Running the tests
+
+```bash
+npm test              # the single canonical test command (Vitest)
+npm run test:coverage # with the coverage thresholds
+npm run typecheck     # tsc --noEmit, strict
+npm run lint          # ESLint (flat config)
+npm run build         # production build
+npm run test:e2e      # Playwright smoke test (boots the app)
+```
+
+The suite covers the answer validator (umlauts, `ß`, Unicode NFC, articles,
+multiple accepted forms), the microphone state machine, the Web Speech
+provider (including every error code), the `useSpeechRecognition` hook, the
+lesson engine, progress recording and the database layer.
+
+The database tests need a **running MongoDB instance**. They use the
+`wortspiel_test` database by default and never touch the development data:
+
+```bash
+# point the integration tests at a different instance (optional)
+TEST_MONGODB_URI=mongodb://127.0.0.1:27017/wortspiel_test npm test
+```
+
+The Playwright smoke test is the single runtime check: it boots the dev
+server and asserts that the onboarding and dashboard pages respond.
+
+---
+
+## Project structure
+
+```
+src/
+  app/
+    page.tsx                       # welcome / onboarding
+    dashboard/page.tsx             # level + topic selection, stats
+    learn/[sessionId]/page.tsx     # the speaking flashcard session
+    review/page.tsx                # mistake review mode
+    summary/[sessionId]/page.tsx   # session summary
+    api/
+      session/route.ts             # POST create a session
+      session/[id]/card/route.ts   # GET the current card
+      session/[id]/answer/route.ts # POST an answer (server grades it)
+      session/[id]/complete/route.ts
+      session/[id]/summary/route.ts
+      session/[id]/mistakes/route.ts
+      progress/route.ts            # GET dashboard statistics
+  components/
+    ui/                            # shadcn/ui primitives
+    learning/                      # the learning screens
+  lib/
+    validation/                    # pure German answer validator
+    speech/                        # provider interface, Web Speech, mic state machine, TTS
+    session/                       # engine, queue, stats, review queue, session service
+    progress/                      # recorder, mastery rules, SRS box
+    db/                            # Mongoose connection and models
+    data/                          # vocabulary repository
+  data/vocabulary/                 # the seed dataset
+scripts/                           # seed and validation scripts
+tests/                             # Vitest suites
+```
+
+The core logic — the validator, the state machine and the engine — is pure
+TypeScript with no React or database imports, which is what makes it directly
+testable.
+
+---
+
+## Speech recognition: how it works and its limits
+
+WortSpiel uses the **Web Speech API** with the `de-DE` locale. The browser
+does the recognition; nothing is sent to a server by our code.
+
+All recognition **alternatives** are checked, because the correct word often
+arrives as alternative two or three. A close-but-not-exact transcript is
+reported as *low confidence* — the app asks "Did you mean…?" and lets you
+retry, instead of telling you that you were wrong.
+
+### Support matrix
+
+| Browser | Support |
+| --- | --- |
+| Chrome / Edge (desktop, Android) | Full support. |
+| Safari (desktop) | Partial and inconsistent. |
+| Safari (iOS) | Often returns nothing — the app falls back to text practice. |
+| Firefox (desktop) | No `SpeechRecognition` — the app shows a banner and text practice becomes the primary interaction. |
+
+### Known limitations
+
+- **Chrome's implementation is cloud-backed.** Chrome may send your audio to
+  Google's servers to perform recognition. Your browser vendor, not WortSpiel,
+  makes that decision — but it is worth knowing.
+- **Regional outages.** Where the recognition service is unavailable, you get a
+  `network` error. The app offers text practice instead.
+- **Accents.** German recognition accuracy varies with accent and microphone
+  quality. The low-confidence band exists for exactly this reason.
+- **Silence.** If nothing is heard within six seconds, the attempt is
+  abandoned and the app asks you to try again or type the word.
+
+### Swapping in a cloud provider
+
+`SpeechRecognitionProvider` is an interface. `WebSpeechProvider` is the only
+implementation today. A cloud speech-to-text provider only has to implement
+`start` / `stop` / `abort` / `on` — the UI does not change.
+
+---
+
+## Privacy
+
+- The microphone is **only requested when you tap the microphone button**, and
+  the app explains why before the browser prompt appears.
+- **No audio is recorded or stored.** WortSpiel has no recording feature and
+  uploads nothing. As noted above, your browser vendor may process the audio
+  itself.
+- The database stores **only** the vocabulary and your progress: which word you
+  practised, how often, and whether you got it right. No raw transcripts are
+  persisted.
+- The learner identity is a random UUID stored in `localStorage`. It is a
+  device-local identifier, **not authentication** — it is unguessable but
+  provides no account protection.
+- You can clear everything by clearing your browser's site data.
+- Speech practice is entirely optional; text practice is equivalent.
+
+See [`docs/privacy.md`](docs/privacy.md) for the full statement.
+
+---
+
+## Design decisions
+
+**The article is required on nouns.** You say "das Wasser", not just "Wasser".
+The rule is per-word (`requireArticle`), so the same dataset can serve strict
+B1 lessons and relaxed A1 lessons. If you omit the article, the app treats it
+as a near miss and offers a retry rather than marking you wrong.
+
+**Grading happens on the server.** The client sends the raw transcript to
+`POST /api/session/[id]/answer`; the server validates it and returns the
+verdict. The client never decides whether an answer was correct, and the
+expected answer is not in the initial card payload — it is only revealed after
+you have answered.
+
+**Advancement is guarded.** A speech provider can fire its final result more
+than once. The session tracks which card is current, and an answer for a card
+that has already advanced is rejected with `409 stale_card`. Each card can
+therefore only ever be counted once.
+
+**Umlauts are never stripped.** Normalization is trim → NFC → collapse
+whitespace → strip surrounding punctuation → lowercase. "Schüler" and
+"Schuler" stay different words, and "Straße" never matches "strasse".
+
+**The text fallback is first-class.** It is always rendered, and it becomes the
+primary interaction whenever the microphone is unavailable. The app is never
+blocked on speech.
+
+---
+
+## Deployment
+
+### Vercel + MongoDB Atlas
+
+1. Create a free Atlas cluster and a database user.
+2. Add the connection string to `MONGODB_URI` in the Vercel project settings.
+3. Deploy — Vercel detects the Next.js project automatically.
+4. Seed the database locally or from a CI job:
+   `MONGODB_URI=<your-uri> npm run seed`.
+5. If you use Atlas network access lists, allow Vercel's outbound addresses or
+   switch to `0.0.0.0/0` for the demo.
+
+```bash
+npm run build   # verify the production build
+npm start       # serve it locally
+```
+
+---
+
+## Roadmap
+
+Shipped in the MVP: Speak German, Review Mistakes, 300 words, progress
+tracking, light and dark themes, German text-to-speech.
+
+Planned next:
+
+- **Listen and Repeat** — play the German word, the learner repeats it.
+- **Typing Practice** and **Timed Challenge** modes.
+- **Auth.js sign-in** so progress follows the learner across devices. The
+  schema already carries an optional `userId`, so this needs no migration.
+- **Full spaced repetition** — the `nextReviewAt` field and the interval box
+  already exist; the scheduler is what is missing.
+- **A larger dataset** and a vocabulary authoring UI.
+
+---
+
+## Licence
+
+Private project. The vocabulary data was authored for this project.
