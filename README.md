@@ -39,7 +39,7 @@ The core loop is one word at a time:
    speak. It stays open between cards — tap the microphone to pause it, and tap
    again to resume. The browser only asks for permission the first time.
 4. The transcript is validated against the accepted German answers.
-5. **Correct** → a green success state, a short animation, and the app advances
+5. **Correct** → a green success state, a short chime, and the app advances
    by itself after about a second. You never press "Next" after a right answer.
 6. **Wrong** → the correct German word, a pronunciation guide, a button to hear
    it spoken, and an example sentence with its Bangla translation. You can
@@ -213,7 +213,7 @@ src/
     learning/                      # the learning screens
   lib/
     validation/                    # pure German answer validator
-    speech/                        # provider interface, Web Speech, mic state machine, TTS
+    speech/                        # provider interface, Web Speech, mic state machine, TTS, sounds
     session/                       # engine, queue, stats, review queue, session service
     progress/                      # recorder, mastery rules, SRS box
     db/                            # Mongoose connection and models
@@ -275,7 +275,9 @@ implementation today. A cloud speech-to-text provider only has to implement
   microphone button, and text practice always remains available.
 - **No audio is recorded or stored.** WortSpiel has no recording feature and
   uploads nothing. As noted above, your browser vendor may process the audio
-  itself.
+  itself. The short confirmation chime is synthesized in the browser with the
+  Web Audio API — there is no sound file to download and no audio is sent
+  anywhere.
 - The database stores **only** the vocabulary and your progress: which word you
   practised, how often, and whether you got it right. No raw transcripts are
   persisted.

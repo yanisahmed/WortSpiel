@@ -15,6 +15,11 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { withAnonymousId } from '@/lib/client/sessionId';
+import {
+  closeAudioContext,
+  playSuccessSound,
+  unlockAudioOnFirstGesture,
+} from '@/lib/speech/answerSounds';
 import { useSpeechRecognition } from '@/lib/speech/useSpeechRecognition';
 import type { AnswerReveal, CardPayload } from '@/lib/types/vocabulary';
 import type { SubmitAnswerResponse, Verdict } from '@/lib/types/session';
@@ -194,6 +199,8 @@ export function FlashcardSession({
         setReveal(result.reveal);
 
         if (result.verdict === 'correct') {
+          // A short chime confirms the answer without looking at the screen.
+          void playSuccessSound();
           scheduleAdvance(result);
         } else {
           // The microphone entered `processing` when the final transcript
@@ -238,10 +245,15 @@ export function FlashcardSession({
   useEffect(() => {
     holdSpeechRef.current();
 
+    // Browsers block audio until the page sees a gesture, and the
+    // microphone opens on its own — so unlock the audio early.
+    const unlockAudio = unlockAudioOnFirstGesture();
+
     return () => {
+      unlockAudio();
       resetSpeechRef.current();
-    };
-  }, []);
+      closeAudioContext();
+    };  }, []);
 
   /**
    * Retry the current card after an incorrect answer.

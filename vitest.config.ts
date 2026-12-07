@@ -20,7 +20,12 @@ export default defineConfig({
     environment: 'node',
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
-    environmentMatchGlobs: [['tests/**/*.dom.test.tsx', 'jsdom']],
+    // Files ending in `.dom.test.*` need a DOM; everything else runs in
+    // plain Node, which keeps the server-side tests fast.
+    environmentMatchGlobs: [
+      ['tests/**/*.dom.test.tsx', 'jsdom'],
+      ['tests/**/*.dom.test.ts', 'jsdom'],
+    ],
     // The in-memory MongoDB server downloads a binary on first use, so the
     // setup hook needs more than the default 10 seconds.
     hookTimeout: 300_000,

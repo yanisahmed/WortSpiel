@@ -32,6 +32,15 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }),
 }));
 
+/** Counts how often the success sound was requested. */
+const playSuccessSound = vi.fn(async () => true);
+
+vi.mock('@/lib/speech/answerSounds', () => ({
+  playSuccessSound: (...args: unknown[]) => playSuccessSound(...(args as [])),
+  unlockAudioOnFirstGesture: () => () => {},
+  closeAudioContext: () => {},
+}));
+
 /**
  * `AnimatePresence mode="wait"` holds the outgoing subtree until its exit
  * animation finishes. jsdom does not drive those frames, so the practice
@@ -212,6 +221,7 @@ describe('FlashcardSession microphone flow', () => {
     submittedIndexes = [];
     serverCardIndex = 0;
     hasSingleCard = false;
+    playSuccessSound.mockClear();
 
     vi.stubGlobal(
       'fetch',
@@ -439,6 +449,36 @@ describe('FlashcardSession microphone flow', () => {
 
     // Even after the 409 the microphone must leave the processing state.
     await expectMicNotStuck();
+  });
+
+  it('plays a sound when the answer is correct', async () => {
+    renderSession();
+
+    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await speak('Wasser');
+
+    await waitFor(() => expect(submittedIndexes).toEqual([0]), {
+      timeout: 3000,
+    });
+
+    await waitFor(() => expect(playSuccessSound).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+  });
+
+  it('plays no sound when the answer is wrong', async () => {
+    verdict = 'incorrect';
+    renderSession();
+
+    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await speak('quatsch');
+
+    await waitFor(() => expect(submittedIndexes).toEqual([0]), {
+      timeout: 3000,
+    });
+
+    await expectMicNotStuck();
+    expect(playSuccessSound).not.toHaveBeenCalled();
   });
 
   it('shows a completion message after the last card', async () => {
