@@ -159,7 +159,7 @@ npm run test:coverage # with the coverage thresholds
 npm run typecheck     # tsc --noEmit, strict
 npm run lint          # ESLint (flat config)
 npm run build         # production build
-npm run test:e2e      # Playwright smoke test (boots the app)
+npm run test:e2e      # Playwright browser journeys (boots the app)
 ```
 
 The suite covers the answer validator (umlauts, `ß`, Unicode NFC, articles,
@@ -175,8 +175,15 @@ The database tests need a **running MongoDB instance**. They use the
 TEST_MONGODB_URI=mongodb://127.0.0.1:27017/wortspiel_test npm test
 ```
 
-The Playwright smoke test is the single runtime check: it boots the dev
-server and asserts that the onboarding and dashboard pages respond.
+The Playwright suite runs in a real browser against the dev server. It covers
+the onboarding flow, the level and topic selection, a graded text answer with
+a retry, the microphone and text fallback being offered, the session summary,
+the review page, and the layout at 375 px, 768 px and 1440 px. Point it at a
+deployed instance with `E2E_BASE_URL` to skip starting a local server:
+
+```bash
+E2E_BASE_URL=https://wortspiel-black.vercel.app npm run test:e2e
+```
 
 ---
 
