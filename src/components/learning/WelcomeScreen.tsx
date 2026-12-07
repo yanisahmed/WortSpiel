@@ -91,8 +91,8 @@ export function WelcomeScreen() {
             </Link>
           </Button>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            The microphone is only requested when you tap the mic button.
-            Text practice is always available as an alternative.
+            The microphone opens when a lesson starts — tap it any time to
+            pause. Text practice is always available as an alternative.
           </p>
         </motion.div>
       </div>

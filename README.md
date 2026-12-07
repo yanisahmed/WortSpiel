@@ -35,14 +35,17 @@ The core loop is one word at a time:
 1. A Bangla word appears on the card, with the level (A1/A2/B1), the topic and
    the lesson progress (`7 of 20`).
 2. The instruction reads **"জার্মান শব্দটি বলুন"** — *say the German word*.
-3. You tap the microphone and speak. The microphone is only requested at that
-   moment, never on page load.
+3. The microphone opens by itself when the lesson starts, so you can just
+   speak. It stays open between cards — tap the microphone to pause it, and tap
+   again to resume. The browser only asks for permission the first time.
 4. The transcript is validated against the accepted German answers.
 5. **Correct** → a green success state, a short animation, and the app advances
    by itself after about a second. You never press "Next" after a right answer.
 6. **Wrong** → the correct German word, a pronunciation guide, a button to hear
    it spoken, and an example sentence with its Bangla translation. You can
    **Try again** or **Continue**.
+7. The last card ends with a **Section complete** message and a link to your
+   results, instead of dropping you on a blank practice panel.
 
 Two learning modes ship in the MVP:
 
@@ -267,8 +270,9 @@ implementation today. A cloud speech-to-text provider only has to implement
 
 ## Privacy
 
-- The microphone is **only requested when you tap the microphone button**, and
-  the app explains why before the browser prompt appears.
+- The microphone is **requested when the lesson starts**, and the app explains
+  why before the browser prompt appears. You can pause it at any time with the
+  microphone button, and text practice always remains available.
 - **No audio is recorded or stored.** WortSpiel has no recording feature and
   uploads nothing. As noted above, your browser vendor may process the audio
   itself.

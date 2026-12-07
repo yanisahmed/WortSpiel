@@ -207,6 +207,61 @@ describe('WebSpeechProvider', () => {
   });
 });
 
+describe('WebSpeechProvider in continuous mode', () => {
+  let instances: FakeRecognition[];
+  let provider: WebSpeechProvider;
+  let events: SpeechProviderEvent[];
+
+  beforeEach(() => {
+    instances = [];
+    const Constructor = function () {
+      const created = new FakeRecognition();
+      instances.push(created);
+      return created;
+    } as unknown as SpeechRecognitionConstructor;
+
+    vi.stubGlobal('window', {
+      SpeechRecognition: Constructor,
+    });
+
+    provider = new WebSpeechProvider('de-DE', true);
+    events = [];
+    provider.on((event) => events.push(event));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('asks the browser to keep the session open', () => {
+    provider.start();
+
+    expect(instances[0]?.continuous).toBe(true);
+    expect(instances[0]?.lang).toBe('de-DE');
+    expect(provider.isContinuous).toBe(true);
+  });
+
+  it('resumes listening when the browser ends the session', () => {
+    provider.start();
+    expect(instances).toHaveLength(1);
+
+    // The browser closes the session on its own.
+    instances[0]?.onend?.();
+
+    // A new session was started, so the microphone stays open.
+    expect(instances).toHaveLength(2);
+    expect(instances[1]?.started).toBe(true);
+    expect(events.some((event) => event.type === 'end')).toBe(false);
+  });
+
+  it('does not resume after the learner aborts', () => {
+    provider.start();
+    provider.abort();
+
+    expect(instances).toHaveLength(1);
+  });
+});
+
 describe('speech error helpers', () => {
   it('maps known codes and falls back to unknown', () => {
     expect(toSpeechErrorCode('no-speech')).toBe('no-speech');

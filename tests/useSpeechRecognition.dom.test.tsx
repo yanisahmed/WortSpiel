@@ -253,4 +253,80 @@ describe('useSpeechRecognition', () => {
     expect(result.current.status).toBe('unsupported');
     expect(unsupported.start).not.toHaveBeenCalled();
   });
+
+  it('opens the microphone and keeps it open when held', () => {
+    const provider = new FakeProvider();
+    const { result } = renderHook(() =>
+      useSpeechRecognition({ provider }),
+    );
+
+    act(() => {
+      result.current.hold();
+    });
+
+    expect(provider.started).toEqual(['de-DE']);
+    expect(result.current.status).toBe('listening');
+    expect(result.current.isContinuous).toBe(true);
+  });
+
+  it('pauses the microphone when the learner asks for it', () => {
+    const provider = new FakeProvider();
+    const { result } = renderHook(() =>
+      useSpeechRecognition({ provider }),
+    );
+
+    act(() => {
+      result.current.hold();
+    });
+
+    act(() => {
+      result.current.toggle();
+    });
+
+    expect(provider.aborted).toBe(1);
+    expect(result.current.status).toBe('idle');
+    expect(result.current.isContinuous).toBe(false);
+  });
+
+  it('does not resume after a pause, even when the provider ends', () => {
+    const provider = new FakeProvider();
+    const { result } = renderHook(() =>
+      useSpeechRecognition({ provider }),
+    );
+
+    act(() => {
+      result.current.hold();
+    });
+
+    act(() => {
+      result.current.pause();
+    });
+
+    act(() => {
+      result.current.resume();
+    });
+
+    // The learner paused the microphone, so it stays closed.
+    expect(provider.started).toHaveLength(1);
+  });
+
+  it('resumes the microphone after an answer was graded', () => {
+    const provider = new FakeProvider();
+    const { result } = renderHook(() =>
+      useSpeechRecognition({ provider }),
+    );
+
+    act(() => {
+      result.current.hold();
+    });
+
+    act(() => {
+      result.current.reset();
+      result.current.resume();
+    });
+
+    // The provider was started a second time, so the microphone reopened.
+    expect(provider.started).toEqual(['de-DE', 'de-DE']);
+    expect(result.current.isContinuous).toBe(true);
+  });
 });

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AnswerFeedback } from '@/components/learning/AnswerFeedback';
 import { MicStatus } from '@/components/learning/MicStatus';
 import { MicrophoneButton } from '@/components/learning/MicrophoneButton';
+import { SectionComplete } from '@/components/learning/SectionComplete';
 import { TextAnswerInput } from '@/components/learning/TextAnswerInput';
 
 describe('MicrophoneButton', () => {
@@ -58,6 +59,24 @@ describe('MicrophoneButton', () => {
     );
     expect(screen.getByText(/Wass/)).toBeInTheDocument();
   });
+
+  it('offers a pause when the microphone is held open', () => {
+    render(
+      <MicrophoneButton status="idle" onClick={() => {}} isHolding />,
+    );
+    expect(
+      screen.getByRole('button', { name: /pause the microphone/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers a pause while listening with the microphone held open', () => {
+    render(
+      <MicrophoneButton status="listening" onClick={() => {}} isHolding />,
+    );
+    expect(
+      screen.getByRole('button', { name: /pause the microphone/i }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('MicStatus', () => {
@@ -71,6 +90,30 @@ describe('MicStatus', () => {
   it('explains a blocked microphone', () => {
     render(<MicStatus status="permission_denied" />);
     expect(screen.getByRole('status')).toHaveTextContent(/blocked/i);
+  });
+
+  it('tells the learner how to stop the held microphone', () => {
+    render(<MicStatus status="listening" isHolding />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(/pause/i);
+  });
+});
+
+describe('SectionComplete', () => {
+  it('confirms that the section is finished', () => {
+    render(<SectionComplete total={8} onFinish={() => {}} />);
+
+    expect(screen.getByText(/section complete/i)).toBeInTheDocument();
+    expect(screen.getByText(/all 8 words/i)).toBeInTheDocument();
+  });
+
+  it('offers the results when the learner is done', async () => {
+    const user = userEvent.setup();
+    const onFinish = vi.fn();
+    render(<SectionComplete total={8} onFinish={onFinish} />);
+
+    await user.click(screen.getByRole('button', { name: /see my results/i }));
+    expect(onFinish).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -9,6 +9,7 @@ import { AnswerFeedback } from '@/components/learning/AnswerFeedback';
 import { FlashcardFace, LessonProgressBar } from '@/components/learning/LessonProgressBar';
 import { MicStatus } from '@/components/learning/MicStatus';
 import { MicrophoneButton } from '@/components/learning/MicrophoneButton';
+import { SectionComplete } from '@/components/learning/SectionComplete';
 import { TextAnswerInput } from '@/components/learning/TextAnswerInput';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
@@ -47,6 +48,7 @@ export function FlashcardSession({
   const [showArticleHint, setShowArticleHint] = useState(false);
   const [wasRevealed, setWasRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isSectionComplete, setIsSectionComplete] = useState(false);
 
   // Guards against a second submission for the same card.
   const answeredCardRef = useRef(false);
@@ -72,6 +74,25 @@ export function FlashcardSession({
  // read `reset` through a ref instead of depending on the whole object.
   const resetSpeechRef = useRef<() => void>(() => {});
   resetSpeechRef.current = speech.reset;
+
+  const resumeSpeechRef = useRef<() => void>(() => {});
+  resumeSpeechRef.current = speech.resume;
+
+  const toggleSpeechRef = useRef<() => void>(() => {});
+  toggleSpeechRef.current = speech.toggle;
+
+  const holdSpeechRef = useRef<() => void>(() => {});
+  holdSpeechRef.current = speech.hold;
+
+  /**
+   * Reopen the microphone after an answer was graded.
+   *
+   * This is a no-op when the learner paused the microphone, so pausing is
+   * always respected.
+   */
+  const resumeSpeech = useCallback(() => {
+    resumeSpeechRef.current();
+  }, []);
 
   /**
    * Re-sync the client with the card the server considers current.
@@ -109,7 +130,9 @@ export function FlashcardSession({
       advanceTimerRef.current = null;
 
       if (result.completed || !result.nextCard) {
-        router.push(`/summary/${sessionId}`);
+        // The section is finished — say so instead of jumping to the summary.
+        setIsSectionComplete(true);
+        resetSpeechRef.current();
         return;
       }
 
@@ -120,8 +143,9 @@ export function FlashcardSession({
       setShowArticleHint(false);
       answeredCardRef.current = false;
       resetSpeechRef.current();
+      resumeSpeech();
     }, AUTO_ADVANCE_DELAY_MS);
-  }, [router, sessionId]);
+  }, [resumeSpeech]);
 
   /**
    * Submit an answer to the server and apply the verdict.
@@ -161,7 +185,6 @@ export function FlashcardSession({
             void resyncCard();
             return;
           }
-
           throw new Error(body?.error ?? 'Could not check the answer.');
         }
 
@@ -206,6 +229,21 @@ export function FlashcardSession({
   }, []);
 
   /**
+   * Open the microphone as soon as the section starts.
+   *
+   * The learner asked for continuous speech practice, so the microphone is
+   * held open until they pause it. The browser only asks for permission on
+   * the first `start()`, which happens here.
+   */
+  useEffect(() => {
+    holdSpeechRef.current();
+
+    return () => {
+      resetSpeechRef.current();
+    };
+  }, []);
+
+  /**
    * Retry the current card after an incorrect answer.
    */
   function handleTryAgain() {
@@ -214,6 +252,7 @@ export function FlashcardSession({
     setWasRevealed(false);
     answeredCardRef.current = false;
     resetSpeechRef.current();
+    resumeSpeech();
   }
 
   /**
@@ -224,16 +263,53 @@ export function FlashcardSession({
     resetSpeechRef.current();
 
     if (card.index + 1 >= card.total) {
-      void fetch(`/api/session/${sessionId}/complete`, {
-        method: 'POST',
-        headers: withAnonymousId(),
-      }).finally(() => {
-        router.push(`/summary/${sessionId}`);
-      });
+      setIsSectionComplete(true);
       return;
     }
 
-    router.push(`/summary/${sessionId}`);
+    // The learner moves on to the next card instead of leaving the section.
+    void fetch(`/api/session/${sessionId}/card`, {
+      headers: withAnonymousId(),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error('Could not load the next card.');
+        }
+
+        const data = (await response.json()) as { card: CardPayload };
+        setCard(data.card);
+        setReveal(null);
+        setVerdict(null);
+        setWasRevealed(false);
+        setShowArticleHint(false);
+        resumeSpeech();
+      })
+      .catch(() => {
+        // Keep the current card; the learner can retry the answer.
+      });
+  }
+
+  /**
+   * Pause or resume the microphone.
+   *
+   * The learner stays in control of when the microphone is open.
+   */
+  function handleToggleMicrophone() {
+    toggleSpeechRef.current();
+  }
+
+  /**
+   * Leave the finished section and go to the summary.
+   */
+  function handleFinish() {
+    answeredCardRef.current = false;
+    resetSpeechRef.current();
+    void fetch(`/api/session/${sessionId}/complete`, {
+      method: 'POST',
+      headers: withAnonymousId(),
+    }).finally(() => {
+      router.push(`/summary/${sessionId}`);
+    });
   }
 
   /**
@@ -243,6 +319,7 @@ export function FlashcardSession({
     setWasRevealed(true);
     setVerdict('incorrect');
     resetSpeechRef.current();
+    resumeSpeech();
     void fetch(`/api/session/${sessionId}/answer`, {
       method: 'POST',
       headers: withAnonymousId(),
@@ -262,8 +339,6 @@ export function FlashcardSession({
         // The reveal is best-effort; the UI already shows the wrong state.
       });
   }
-
-  const isListening = speech.status === 'listening';
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-5 py-6">
@@ -323,7 +398,19 @@ export function FlashcardSession({
         ) : null}
 
         <AnimatePresence mode="wait">
-          {!reveal ? (
+          {isSectionComplete ? (
+            <motion.div
+              key="complete"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <SectionComplete
+                total={card.total}
+                onFinish={handleFinish}
+              />
+            </motion.div>
+          ) : !reveal ? (
             <motion.div
               key="practice"
               initial={{ opacity: 0 }}
@@ -333,18 +420,16 @@ export function FlashcardSession({
             >
               <MicrophoneButton
                 status={speech.status}
-                onClick={() => {
-                  if (isListening) {
-                    speech.stop();
-                  } else {
-                    speech.start();
-                  }
-                }}
+                onClick={handleToggleMicrophone}
                 interimTranscript={speech.interimTranscript}
                 disabled={isSubmitting}
+                isHolding={speech.isContinuous}
               />
 
-              <MicStatus status={speech.status} />
+              <MicStatus
+                status={speech.status}
+                isHolding={speech.isContinuous}
+              />
 
               <TextAnswerInput
                 onSubmit={(answer) => void submitAnswer(answer)}

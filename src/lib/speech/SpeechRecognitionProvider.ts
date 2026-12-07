@@ -10,6 +10,14 @@ export interface SpeechRecognitionProvider {
   /** Whether the provider can run in the current environment. */
   readonly isSupported: boolean;
 
+  /**
+   * Whether the provider resumes listening on its own.
+   *
+   * A continuous provider keeps the microphone open between answers, so the
+   * learner can speak the next word without tapping the button again.
+   */
+  readonly isContinuous?: boolean;
+
   /** Start listening. `lang` is a BCP-47 tag, e.g. `de-DE`. */
   start(lang: string): void;
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'motion/react';
-import { Mic, MicOff, Volume2 } from 'lucide-react';
+import { Mic, MicOff, Pause, Volume2 } from 'lucide-react';
 
 import type { MicState } from '@/lib/types/api';
 import { cn } from '@/lib/utils';
@@ -13,6 +13,13 @@ export type MicrophoneButtonProps = {
   onClick: () => void;
   /** Interim transcript while the learner is speaking. */
   interimTranscript?: string;
+  /**
+   * Whether the microphone is being held open between answers.
+   *
+   * The button then shows a pause symbol, because tapping it stops the
+   * microphone rather than starting it.
+   */
+  isHolding?: boolean;
 };
 
 /**
@@ -26,6 +33,7 @@ export function MicrophoneButton({
   disabled = false,
   onClick,
   interimTranscript,
+  isHolding = false,
 }: MicrophoneButtonProps) {
   const isListening = status === 'listening';
   const isProcessing = status === 'processing';
@@ -33,7 +41,7 @@ export function MicrophoneButton({
   const isIncorrect = status === 'incorrect' || status === 'low_confidence';
   const isBlocked = status === 'unsupported' || status === 'permission_denied';
 
-  const label = buttonLabel(status);
+  const label = buttonLabel(status, isHolding);
 
   return (
     <div className="flex flex-col items-center gap-3">
@@ -72,6 +80,8 @@ export function MicrophoneButton({
         >
           {isBlocked ? (
             <MicOff className="size-9" aria-hidden="true" />
+          ) : isHolding ? (
+            <Pause className="size-9" aria-hidden="true" />
           ) : (
             <Mic className="size-9" aria-hidden="true" />
           )}
@@ -107,12 +117,16 @@ function PulseRing() {
 /**
  * The accessible label for the microphone button in a given state.
  */
-export function buttonLabel(status: MicState): string {
+export function buttonLabel(status: MicState, isHolding = false): string {
   switch (status) {
     case 'idle':
-      return 'Tap to speak the German word';
+      return isHolding
+        ? 'Pause the microphone'
+        : 'Tap to speak the German word';
     case 'listening':
-      return 'Listening — tap to stop';
+      return isHolding
+        ? 'Pause the microphone'
+        : 'Listening — tap to stop';
     case 'processing':
       return 'Checking your answer';
     case 'correct':

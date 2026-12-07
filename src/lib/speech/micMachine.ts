@@ -127,13 +127,25 @@ export const INITIAL_MIC_STATE: MicMachineState = {
 
 /**
  * Short status copy shown under the microphone button.
+ *
+ * In continuous mode the copy tells the learner that the microphone stays
+ * open and how to stop it.
  */
-export function micStatusMessage(status: MicState): string {
+export function micStatusMessage(
+  status: MicState,
+  options: { isHolding?: boolean } = {},
+): string {
+  const { isHolding = false } = options;
+
   switch (status) {
     case 'idle':
-      return 'Tap the microphone and speak the German word.';
+      return isHolding
+        ? 'Microphone is open — speak the German word. Tap the mic to pause.'
+        : 'Tap the microphone and speak the German word.';
     case 'listening':
-      return 'Listening…';
+      return isHolding
+        ? 'Listening… speak the German word. Tap the mic to pause.'
+        : 'Listening…';
     case 'processing':
       return 'Checking your answer…';
     case 'correct':

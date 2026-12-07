@@ -39,9 +39,19 @@ type UseSpeechRecognition = {
   canListen: boolean;
   prefersTextInput: boolean;
   isSupported: boolean;
+  /** Whether the microphone is currently held open between answers. */
+  isContinuous: boolean;
   start: () => void;
   stop: () => void;
   reset: () => void;
+  /** Toggle the microphone on or off while a section is in progress. */
+  toggle: () => void;
+  /** Hold the microphone open until the learner pauses it. */
+  hold: () => void;
+  /** Close the microphone and stop reopening it. */
+  pause: () => void;
+  /** Reopen the microphone after an answer was graded. */
+  resume: () => void;
 };
 
 /**
@@ -63,12 +73,26 @@ export function useSpeechRecognition(
 
   const [state, setState] = useState<MicMachineState>(INITIAL_MIC_STATE);
   const [interimTranscript, setInterimTranscript] = useState('');
+  /**
+   * Whether the learner wants the microphone to stay open.
+   *
+   * This is React state so the component re-renders when the learner pauses
+   * or resumes the microphone.
+   */
+  const [isHolding, setIsHolding] = useState(false);
 
   const providerRef = useRef<SpeechRecognitionProvider | null>(provider ?? null);
   const onResultRef = useRef(onResult);
   const onErrorRef = useRef(onError);
   const lastResultIdRef = useRef<string | null>(null);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * Whether the learner wants the microphone to stay open.
+   *
+   * The learner can pause the microphone at any time, so this flag — not the
+   * provider state — decides whether the hook resumes listening.
+   */
+  const isHoldingRef = useRef(false);
 
   onResultRef.current = onResult;
   onErrorRef.current = onError;
@@ -145,7 +169,11 @@ export function useSpeechRecognition(
           break;
         }
         case 'end': {
-          // The provider finished on its own; nothing to do beyond cleanup.
+          // The provider finished on its own. In continuous mode the learner
+          // never asked to stop, so the microphone is held open again.
+          if (isHoldingRef.current) {
+            startRef.current();
+          }
           break;
         }
       }
@@ -180,10 +208,72 @@ export function useSpeechRecognition(
     }, noSpeechTimeoutMs);
   }, [clearSilenceTimer, dispatch, lang, noSpeechTimeoutMs]);
 
+  // The provider event handler needs to restart the microphone, but the
+  // handler is registered before `start` exists, so it reads it through a ref.
+  const startRef = useRef(start);
+  startRef.current = start;
+
   const stop = useCallback(() => {
     clearSilenceTimer();
     providerRef.current?.stop();
   }, [clearSilenceTimer]);
+
+  /**
+   * Pause the microphone.
+   *
+   * The learner keeps control: pausing ends the hold, so the provider does
+   * not resume on its own.
+   */
+  const pause = useCallback(() => {
+    isHoldingRef.current = false;
+    setIsHolding(false);
+    clearSilenceTimer();
+    providerRef.current?.abort();
+    dispatch({ type: 'reset' });
+  }, [clearSilenceTimer, dispatch]);
+
+  /**
+   * Hold the microphone open between answers.
+   *
+   * The provider is restarted after every final result until the learner
+   * pauses it.
+   */
+  const hold = useCallback(() => {
+    const active = providerRef.current;
+    if (!active?.isSupported) {
+      dispatch({ type: 'unsupported' });
+      return;
+    }
+
+    isHoldingRef.current = true;
+    setIsHolding(true);
+    startRef.current();
+  }, [dispatch]);
+
+  /**
+   * Resume the microphone after an answer was graded.
+   *
+   * Unlike `hold` this does not change the learner's intent — it only
+   * reopens the microphone that was already being held open.
+   */
+  const resume = useCallback(() => {
+    if (!isHoldingRef.current) {
+      return;
+    }
+    startRef.current();
+  }, []);
+
+  /**
+   * Toggle the microphone between held open and paused.
+   */
+  const toggle = useCallback(() => {
+    if (isHoldingRef.current) {
+      pause();
+      return;
+    }
+
+    hold();
+  }, [hold, pause]);
 
   const reset = useCallback(() => {
     clearSilenceTimer();
@@ -197,8 +287,13 @@ export function useSpeechRecognition(
     canListen: state.canListen,
     prefersTextInput: state.prefersTextInput,
     isSupported: state.status !== 'unsupported',
+    isContinuous: isHolding,
     start,
     stop,
     reset,
+    toggle,
+    hold,
+    pause,
+    resume,
   };
 }

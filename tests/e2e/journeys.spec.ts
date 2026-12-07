@@ -29,13 +29,18 @@ async function seedIdentity(page: Page, id: string): Promise<void> {
   }, id);
 }
 
-/** Open a lesson from the dashboard and wait for the card screen. */
+/**
+ * Open a lesson from the dashboard and wait for the card screen.
+ *
+ * The microphone opens by itself, so the button offers a pause rather than
+ * a start.
+ */
 async function openLesson(page: Page): Promise<void> {
   await page.goto('/dashboard');
   await page.getByRole('button', { name: /start speaking lesson/i }).click();
   await page.waitForURL(/\/learn\//);
   await expect(
-    page.getByRole('button', { name: /tap to speak the german word/i }),
+    page.getByRole('button', { name: /pause the microphone/i }),
   ).toBeVisible({ timeout: 15_000 });
 }
 
@@ -80,7 +85,7 @@ test.describe('WortSpiel learner journeys', () => {
     await page.getByRole('button', { name: /start speaking lesson/i }).click();
     await page.waitForURL(/\/learn\//);
     await expect(
-      page.getByRole('button', { name: /tap to speak the german word/i }),
+      page.getByRole('button', { name: /pause the microphone/i }),
     ).toBeVisible({ timeout: 15_000 });
   });
 
@@ -110,21 +115,36 @@ test.describe('WortSpiel learner journeys', () => {
     await openLesson(page);
 
     await expect(
-      page.getByRole('button', { name: /tap to speak the german word/i }),
+      page.getByRole('button', { name: /pause the microphone/i }),
     ).toBeVisible();
     await expect(page.getByLabel(/type the german word/i)).toBeVisible();
   });
 
-  test('the session ends on a summary page', async ({ page }) => {
-    await seedIdentity(page, 'e2e-session-summary');
+  test('the learner can pause the microphone', async ({ page }) => {
+    await seedIdentity(page, 'e2e-pause-microphone');
+    await openLesson(page);
+
+    await page.getByRole('button', { name: /pause the microphone/i }).click();
+
+    // Paused — the button offers to start again.
+    await expect(
+      page.getByRole('button', { name: /tap to speak the german word/i }),
+    ).toBeVisible();
+  });
+
+  test('the section ends with a completion message', async ({ page }) => {
+    // A full lesson is twenty cards, so this journey needs more time.
+    test.setTimeout(180_000);
+
+    await seedIdentity(page, 'e2e-section-complete');
     await openLesson(page);
 
     // Answer every card with a deliberately wrong answer, then use
-    // "Continue" until the session is finished.
+    // "Continue" until the section is finished.
     for (let card = 0; card < 30; card += 1) {
       const input = page.getByLabel(/type the german word/i);
 
-      // The next card either loads (practice panel) or the session ends.
+      // The next card either loads (practice panel) or the section ends.
       const isPracticePanel = await input
         .waitFor({ state: 'visible', timeout: 20_000 })
         .then(() => true)
@@ -144,7 +164,12 @@ test.describe('WortSpiel learner journeys', () => {
       await continueButton.click();
     }
 
-    // The last card ends the session and shows the summary.
+    // The learner is told the section is over and offered the results.
+    await expect(page.getByText(/section complete/i)).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.getByRole('button', { name: /see my results/i }).click();
+
     await expect(
       page.getByRole('heading', { name: /session summary/i }),
     ).toBeVisible({ timeout: 20_000 });

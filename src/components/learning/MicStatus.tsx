@@ -10,7 +10,22 @@ import { cn } from '@/lib/utils';
  * Rendered inside an ARIA live region so screen readers announce state
  * changes such as "Listening…" or "Microphone access is blocked".
  */
-export function MicStatus({ status }: { status: MicState }) {
+export function MicStatus({
+  status,
+  isHolding = false,
+}: {
+  status: MicState;
+  /**
+   * Whether the microphone is being held open between answers.
+   *
+   * The copy then tells the learner how to stop it.
+   */
+  isHolding?: boolean;
+}) {
+  const message = isHolding
+    ? micStatusMessage(status, { isHolding: true })
+    : micStatusMessage(status);
+
   return (
     <p
       role="status"
@@ -25,7 +40,7 @@ export function MicStatus({ status }: { status: MicState }) {
             : 'text-muted-foreground',
       )}
     >
-      {micStatusMessage(status)}
+      {message}
     </p>
   );
 }
