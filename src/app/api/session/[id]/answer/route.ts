@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/sessionId';
+import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
 import { submitAnswer } from '@/lib/session/sessionService';
 
 export const runtime = 'nodejs';

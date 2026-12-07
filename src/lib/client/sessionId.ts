@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  ANONYMOUS_ID_HEADER,
+  ANONYMOUS_ID_STORAGE_KEY,
+} from '@/lib/client/anonymousId';
+
 /**
  * The anonymous learner identity used by the MVP.
  *
@@ -8,10 +13,9 @@
  * carries an optional `userId` so a real sign-in can be added later.
  */
 
-const STORAGE_KEY = 'wortspiel:anonymous-id';
+const STORAGE_KEY = ANONYMOUS_ID_STORAGE_KEY;
 
-/** Header used to send the identity to the API routes. */
-export const ANONYMOUS_ID_HEADER = 'x-anonymous-id';
+export { ANONYMOUS_ID_HEADER };
 
 /**
  * Read the anonymous id, creating one on first use.

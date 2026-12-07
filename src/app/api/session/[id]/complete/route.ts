@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/sessionId';
+import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
 import { completeSession } from '@/lib/session/sessionService';
 
 export const runtime = 'nodejs';

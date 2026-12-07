@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/sessionId';
+import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
 import { getVocabularyByIds } from '@/lib/data/vocabularyRepository';
 import { getSession } from '@/lib/session/sessionService';
 import { toCardPayload } from '@/lib/session/sessionService';

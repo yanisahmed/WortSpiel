@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/sessionId';
+import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
 import { connectToDatabase } from '@/lib/db/connect';
 import { Session } from '@/lib/db/models/Session';
 import { getProgressRows } from '@/lib/progress/recorder';

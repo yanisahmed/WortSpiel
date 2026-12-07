@@ -893,15 +893,14 @@ export const A2_VOCABULARY: VocabularySeed[] = [
 
   // --- Work & Career (8) ---
   {
-    bangla: 'অফিস',
-    german: 'Büro',
-    article: 'das',
-    alternatives: ['Büroarbeit'],
+    bangla: 'কর্মকালীন সময়',
+    german: 'Arbeitszeit',
+    article: 'die',
     partOfSpeech: 'noun',
     requireArticle: true,
-    exampleSentence: 'Das Büro ist heute geschlossen.',
-    exampleBangla: 'অফিস আজ বন্ধ।',
-    pronunciation: 'by-ROH',
+    exampleSentence: 'Meine Arbeitszeit beginnt um acht Uhr.',
+    exampleBangla: 'আমার কর্মকালীন সময় আটটায় শুরু হয়।',
+    pronunciation: 'AR-baits-tsayt',
     level: 'A2',
     topic: 'Work & Career',
     tags: ['work'],
