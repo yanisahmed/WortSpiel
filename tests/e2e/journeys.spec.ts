@@ -109,7 +109,9 @@ test.describe('WortSpiel learner journeys', () => {
     // carry an article, depending on the word.
     const correctWord = page.getByTestId('card-result-word');
     await expect(correctWord).toBeVisible();
-    await expect(correctWord).toHaveText(/^(der|die|das)?\s*[A-ZÄÖÜa-zäöüß-]+$/);
+    await expect(correctWord).toHaveText(
+      /^(der|die|das)?\s*[A-ZÄÖÜa-zäöüß]+(\s+[A-ZÄÖÜa-zäöüß]+)*$/,
+    );
 
     // There is no separate feedback panel below the card any more.
     await expect(page.getByRole('button', { name: /try again/i })).toHaveCount(0);
@@ -189,9 +191,10 @@ test.describe('WortSpiel learner journeys', () => {
   });
 
   test('the section ends with a completion message', async ({ page }) => {
-    // A full lesson is twenty cards, so this journey needs more time. It runs
-    // last so the short journeys are not delayed by it.
-    test.setTimeout(300_000);
+    // A full lesson is twenty cards, and every wrong word comes back once.
+    // This journey needs more time. It runs last so the short journeys are
+    // not delayed by it.
+    test.setTimeout(900_000);
 
     await seedIdentity(page, 'e2e-section-complete');
     await openLesson(page);
@@ -200,7 +203,16 @@ test.describe('WortSpiel learner journeys', () => {
     // learner has to answer each card properly for the section to end.
     // The German answer is never in the page, so the journey reads it from
     // the result card the server sends after a wrong answer.
-    for (let card = 0; card < 60; card += 1) {
+    /**
+     * The words that already came back and still have to be said correctly.
+     *
+     * A word that was answered wrongly is queued and comes back later. The
+     * journey therefore answers it correctly when it shows up again, so the
+     * section can finish.
+     */
+    const knownWords = new Map<string, string>();
+
+    for (let card = 0; card < 80; card += 1) {
       const input = page.getByLabel(/type the german word/i);
 
       // The next card either loads (practice panel) or the section ends.
@@ -224,8 +236,31 @@ test.describe('WortSpiel learner journeys', () => {
       }
 
       await expect(input).toBeEnabled({ timeout: 15_000 });
-      await input.fill('xyzzyplugh');
+
+      // Answer the word correctly when it is one the learner already knows
+      // from an earlier round, otherwise answer it wrongly on purpose.
+      const bangla = await page
+        .locator('.text-bangla-word')
+        .first()
+        .textContent()
+        .catch(() => null);
+      const known = bangla ? knownWords.get(bangla.trim()) : undefined;
+
+      await input.fill(known ?? 'xyzzyplugh');
       await page.getByRole('button', { name: /^check$/i }).click();
+
+      if (known) {
+        // A correct answer is confirmed briefly without showing the word. The
+        // confirmation only lasts a moment, so either it is still on screen
+        // or the lesson already moved on — never the answer itself.
+        await expect(
+          page
+            .getByTestId('correct-flash')
+            .or(page.getByTestId('card-result'))
+            .first(),
+        ).toBeVisible({ timeout: 15_000 });
+        continue;
+      }
 
       // The result takes over the card and the lesson advances on its own.
       const result = page.getByTestId('card-result');
@@ -233,29 +268,15 @@ test.describe('WortSpiel learner journeys', () => {
         timeout: 15_000,
       });
 
-      // The card shows the correct German word. Say it back so the word
-      // leaves the repeat list and the section can finish.
+      // The card shows the correct German word. Remember it so the word can
+      // be said correctly when it comes back.
       const correctWord = (
         await result.getByTestId('card-result-word').textContent()
       )?.trim();
       expect(correctWord).toBeTruthy();
-
-      // The result card replaces the input while it is on screen, so wait
-      // for the next card to mount a fresh one.
-      await result.waitFor({ state: 'detached', timeout: 20_000 });
-      await expect(input).toBeEnabled({ timeout: 20_000 });
-      await input.fill(correctWord!);
-      await page.getByRole('button', { name: /^check$/i }).click();
-
-      // A correct answer is confirmed briefly without showing the word. The
-      // confirmation only lasts a moment, so either it is still on screen or
-      // the lesson already moved on — never the answer itself.
-      await expect(
-        page
-          .getByTestId('correct-flash')
-          .or(page.getByTestId('card-result'))
-          .first(),
-      ).toBeVisible({ timeout: 15_000 });
+      if (bangla) {
+        knownWords.set(bangla.trim(), correctWord!);
+      }
     }
 
     // The learner is told the section is over and offered the results.

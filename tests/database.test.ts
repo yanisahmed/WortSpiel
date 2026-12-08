@@ -720,6 +720,96 @@ describe('database layer', () => {
     expect(stored?.incorrectCount).toBe(1);
   });
 
+  it('never runs out of cards while a wrong word is still waiting', async () => {
+    // A word that is answered wrongly in the pending region has to come back
+    // again. The lesson must not walk past the end of the queue and leave the
+    // learner without a card.
+    await Vocabulary.create([
+      {
+        bangla: 'পানি',
+        german: 'Wasser',
+        article: 'das',
+        partOfSpeech: 'noun',
+        requireArticle: true,
+        level: 'A1',
+        topic: 'Food & Drinks',
+        pronunciation: 'VA-ser',
+        exampleSentence: 'Das Wasser ist klar.',
+        exampleBangla: 'পানি পরিষ্কার।',
+      },
+      {
+        bangla: 'বই',
+        german: 'Buch',
+        article: 'das',
+        partOfSpeech: 'noun',
+        requireArticle: true,
+        level: 'A1',
+        topic: 'Food & Drinks',
+        pronunciation: 'bookh',
+        exampleSentence: 'Das Buch ist neu.',
+        exampleBangla: 'বইটি নতুন।',
+      },
+    ]);
+
+    const started = await startSession({
+      anonymousId: 'anon-wrap',
+      mode: 'speak',
+      level: 'A1',
+      topic: 'Food & Drinks',
+      count: 2,
+    });
+
+    const session = await Session.findById(started.sessionId).lean();
+    const ids = session!.cardIds.map(String);
+
+    // Both words are answered wrongly, so both are waiting to come back.
+    const first = await submitAnswer(started.sessionId, 'anon-wrap', 'Banane', 0);
+    expect(first.remainingWrongCount).toBe(1);
+    expect(first.completed).toBe(false);
+
+    const second = await submitAnswer(
+      started.sessionId,
+      'anon-wrap',
+      'Apfel',
+      1,
+    );
+    expect(second.remainingWrongCount).toBe(2);
+    expect(second.completed).toBe(false);
+
+    // The first word comes back in the pending region and is answered
+    // correctly.
+    const firstWord = await getVocabularyByIds([ids[0]!]);
+    const correct = await submitAnswer(
+      started.sessionId,
+      'anon-wrap',
+      `${firstWord[0]!.article} ${firstWord[0]!.german}`,
+      2,
+    );
+    expect(correct.verdict).toBe('correct');
+    expect(correct.remainingWrongCount).toBe(1);
+    expect(correct.completed).toBe(false);
+    // There is always a next card while a word is waiting.
+    expect(correct.nextCard).toBeDefined();
+
+    // The second word comes back and is answered correctly. The section ends.
+    const secondWord = await getVocabularyByIds([ids[1]!]);
+    const last = await submitAnswer(
+      started.sessionId,
+      'anon-wrap',
+      `${secondWord[0]!.article} ${secondWord[0]!.german}`,
+      correct.nextCard!.index,
+    );
+    expect(last.verdict).toBe('correct');
+    expect(last.remainingWrongCount).toBe(0);
+    expect(last.completed).toBe(true);
+    expect(last.nextCard).toBeUndefined();
+
+    const stored = await Session.findById(started.sessionId).lean();
+    expect(stored?.status).toBe('completed');
+    expect(stored?.pendingCardIds).toHaveLength(0);
+  });
+
+
 
 
   it('fetches vocabulary items by id in the given order', async () => {

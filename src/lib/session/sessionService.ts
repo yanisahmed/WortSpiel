@@ -278,6 +278,18 @@ export async function submitAnswer(
   const queue = [...session.cardIds.map(String), ...pendingCardIds];
 
   /**
+   * Where the lesson continues.
+   *
+   * The lesson walks the original cards first and the pending cards after
+   * them. When it walks past the end of the queue but a word is still waiting
+   * to be said correctly, the lesson goes back to the start of the pending
+   * region instead of running out of cards.
+   */
+  if (nextIndex >= queue.length && pendingCardIds.length > 0) {
+    nextIndex = session.cardIds.length;
+  }
+
+  /**
    * The section is over once the lesson walked past every card of the queue
    * and no word is left waiting to be said correctly.
    *
