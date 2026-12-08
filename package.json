@@ -16,7 +16,8 @@
     "seed": "tsx --env-file=.env.local --conditions=react-server scripts/seed.ts",
     "seed:validate": "tsx scripts/validate-vocabulary.ts",
     "peek:card": "tsx --env-file=.env.local --conditions=react-server scripts/peek-card.ts",
-    "check:grade": "tsx --env-file=.env.local --conditions=react-server scripts/check-grade.ts"
+    "check:grade": "tsx --env-file=.env.local --conditions=react-server scripts/check-grade.ts",
+    "walk:session": "tsx --env-file=.env.local --conditions=react-server scripts/walk-session.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.3",

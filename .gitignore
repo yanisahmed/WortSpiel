@@ -15,3 +15,8 @@ lint_out.txt
 tsconfig.tsbuildinfo
 next-env.d.ts
 .vercel
+
+# Local verification artifacts
+live*.json
+sid.txt
+t.txt
