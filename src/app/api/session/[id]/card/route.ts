@@ -34,8 +34,9 @@ export async function GET(
       return NextResponse.json({ error: 'Session not found.' }, { status: 404 });
     }
 
-    // The queue holds the original cards followed by the ones that still
-    // have to be said correctly.
+    // The queue holds the original cards followed by the pending ones. The
+    // pending slots keep their place for the whole lesson, so the queue is
+    // built the same way as in the session service and the positions match.
     const queue = [
       ...session.cardIds.map(String),
       ...(session.pendingCardIds ?? []).map(String),

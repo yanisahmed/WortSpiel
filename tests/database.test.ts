@@ -486,7 +486,7 @@ describe('database layer', () => {
     expect(correct.nextCard).toBeUndefined();
 
     const stored = await Session.findById(started.sessionId).lean();
-    expect(stored?.pendingCardIds).toHaveLength(0);
+    expect(unsolvedPendingCount(stored!)).toBe(0);
     expect(stored?.status).toBe('completed');
   });
 
@@ -603,9 +603,9 @@ describe('database layer', () => {
     expect(afterWrong?.pendingCardIds).toHaveLength(3);
     expect(afterWrong?.currentIndex).toBe(3);
 
-    // The three words come back in the order they were queued. Answering a
-    // pending word correctly leaves the lesson on the same slot, because the
-    // words behind it move one slot to the left.
+    // The three words come back in the order they were queued. The server
+    // reports the index of the next card, so the journey follows it.
+    let cardIndex = 3;
     for (let index = 0; index < 3; index += 1) {
       const card = await getVocabularyByIds([ids[index]!]);
       const word = `${card[0]!.article} ${card[0]!.german}`;
@@ -614,18 +614,22 @@ describe('database layer', () => {
         started.sessionId,
         'anon-multi',
         word,
-        3,
+        cardIndex,
       );
 
       expect(result.verdict).toBe('correct');
       expect(result.remainingWrongCount).toBe(2 - index);
       // The section ends with the last word.
       expect(result.completed).toBe(index === 2);
+
+      if (result.nextCard) {
+        cardIndex = result.nextCard.index;
+      }
     }
 
     const stored = await Session.findById(started.sessionId).lean();
+    expect(unsolvedPendingCount(stored!)).toBe(0);
     expect(stored?.status).toBe('completed');
-    expect(stored?.pendingCardIds).toHaveLength(0);
     // Every word was answered wrongly once and correctly once.
     expect(stored?.correctCount).toBe(3);
     expect(stored?.incorrectCount).toBe(3);
@@ -713,7 +717,7 @@ describe('database layer', () => {
 
     const stored = await Session.findById(started.sessionId).lean();
     expect(stored?.status).toBe('completed');
-    expect(stored?.pendingCardIds).toHaveLength(0);
+    expect(unsolvedPendingCount(stored!)).toBe(0);
     // One word was answered wrongly once and correctly once, the other only
     // correctly.
     expect(stored?.correctCount).toBe(2);
@@ -806,7 +810,7 @@ describe('database layer', () => {
 
     const stored = await Session.findById(started.sessionId).lean();
     expect(stored?.status).toBe('completed');
-    expect(stored?.pendingCardIds).toHaveLength(0);
+    expect(unsolvedPendingCount(stored!)).toBe(0);
   });
 
 
@@ -849,3 +853,19 @@ describe('database layer', () => {
     expect(items.map((item) => item.german)).toEqual(['Tee', 'Wasser']);
   });
 });
+
+/**
+ * The pending cards that still have to be said correctly.
+ *
+ * The pending slots keep their place for the whole lesson, so a solved word
+ * stays in the list and is marked as solved.
+ */
+function unsolvedPendingCount(session: {
+  pendingCardIds?: unknown[];
+  pendingSolvedSlots?: number[];
+}): number {
+  const solved = new Set((session.pendingSolvedSlots ?? []).map(Number));
+  return (session.pendingCardIds ?? []).filter(
+    (_, slot) => !solved.has(slot),
+  ).length;
+}

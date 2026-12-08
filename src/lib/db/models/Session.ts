@@ -23,6 +23,14 @@ const sessionSchema = new Schema(
      * once.
      */
     pendingCardIds: [{ type: Schema.Types.ObjectId, ref: 'Vocabulary' }],
+    /**
+     * The positions of the pending cards that were said correctly.
+     *
+     * The pending list keeps its slots for the whole lesson so the queue
+     * positions stay stable. This list records which slots are already
+     * solved.
+     */
+    pendingSolvedSlots: [{ type: Number }],
     currentIndex: { type: Number, default: 0, min: 0 },
     status: {
       type: String,

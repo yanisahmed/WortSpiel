@@ -118,6 +118,7 @@ export async function startSession(
     topic: options.topic,
     cardIds: vocabulary.map((item) => item.id),
     pendingCardIds: [],
+    pendingSolvedSlots: [],
     currentIndex: 0,
     status: 'active',
     totalWords: vocabulary.length,
@@ -225,69 +226,82 @@ export async function submitAnswer(
   });
 
   /**
-   * Cards the learner still has to say correctly.
+   * The queue of the lesson.
    *
-   * A wrong answer puts the card back on the list; a correct answer takes it
-   * off again. The section only ends once the list is empty.
+   * The original cards come first, the words that were answered wrongly
+   * follow. A card can appear in both parts, so the position of the answered
+   * card is taken from the current index rather than from the first match in
+   * the queue.
    *
-   * The queue is the original cards followed by the pending ones. A card can
-   * therefore appear twice — once in each part — so the position of the
-   * answered card is taken from the current index rather than from the first
-   * match in the queue.
+   * The pending entries keep their slot for the whole lesson. A word that was
+   * answered correctly is marked as solved instead of being spliced away, so
+   * the slots behind it do not move and no word is ever skipped.
    */
-  const pendingCardIds = (session.pendingCardIds ?? []).map(String);
+  const pendingSlots = (session.pendingCardIds ?? []).map(String);
+  const solvedSlots = new Set((session.pendingSolvedSlots ?? []).map(Number));
   const answeredCardId = String(current.id);
 
-  /**
-   * Where the lesson continues.
-   *
-   * The queue grows at its end: a card that was answered wrongly is appended
-   * to the pending list and comes back after the original cards are done. A
-   * card that is answered correctly in the pending region leaves the list, so
-   * the pending cards behind it move one slot to the left. The lesson
-   * therefore continues at the slot after the current one, corrected by that
-   * shift.
-   */
-  const answeredInPendingRegion =
-    session.currentIndex >= session.cardIds.length;
-  let nextIndex = session.currentIndex + 1;
+  // The slot of the answered card inside the pending region.
+  const pendingSlot =
+    session.currentIndex >= session.cardIds.length
+      ? session.currentIndex - session.cardIds.length
+      : -1;
+  const answeredPendingSlot =
+    pendingSlot >= 0 && pendingSlots[pendingSlot] === answeredCardId
+      ? pendingSlot
+      : -1;
 
   if (grade.verdict === 'correct') {
-    const index = pendingCardIds.indexOf(answeredCardId);
-    if (index >= 0) {
-      /**
-       * The pending cards behind the answered one move one slot to the left.
-       *
-       * If any are left, the slot the learner is on now holds the next
-       * pending card, so the lesson stays on the same index instead of
-       * skipping a word. If it was the last pending card, the lesson goes
-       * back to the start of the pending region.
-       */
-      const pendingBehind = pendingCardIds.length - index - 1;
-      pendingCardIds.splice(index, 1);
-      nextIndex = answeredInPendingRegion
-        ? pendingBehind > 0
-          ? session.currentIndex
-          : session.cardIds.length
-        : session.currentIndex + 1;
+    if (answeredPendingSlot >= 0) {
+      // The word was said correctly, so it leaves the repeat list.
+      solvedSlots.add(answeredPendingSlot);
+    } else {
+      const index = pendingSlots.findIndex(
+        (id, slot) => id === answeredCardId && !solvedSlots.has(slot),
+      );
+      if (index >= 0) {
+        solvedSlots.add(index);
+      }
     }
-  } else if (!pendingCardIds.includes(answeredCardId)) {
-    pendingCardIds.push(answeredCardId);
+  } else if (
+    !pendingSlots.some(
+      (id, slot) => id === answeredCardId && !solvedSlots.has(slot),
+    )
+  ) {
+    // The word was answered wrongly, so it comes back later.
+    pendingSlots.push(answeredCardId);
   }
 
-  const queue = [...session.cardIds.map(String), ...pendingCardIds];
+  const queue = [...session.cardIds.map(String), ...pendingSlots];
 
   /**
    * Where the lesson continues.
    *
    * The lesson walks the original cards first and the pending cards after
    * them. When it walks past the end of the queue but a word is still waiting
-   * to be said correctly, the lesson goes back to the start of the pending
-   * region instead of running out of cards.
+   * to be said correctly, the lesson goes back to the first pending slot that
+   * still holds a word instead of running out of cards.
    */
-  if (nextIndex >= queue.length && pendingCardIds.length > 0) {
-    nextIndex = session.cardIds.length;
-  }
+  const firstOpenPendingSlot = pendingSlots.findIndex(
+    (id, slot) => Boolean(id) && !solvedSlots.has(slot),
+  );
+  const nextIndex = (() => {
+    // The next slot that still holds a word. Solved slots are skipped.
+    for (let index = session.currentIndex + 1; index < queue.length; index += 1) {
+      if (index < session.cardIds.length) {
+        return index;
+      }
+      const slot = index - session.cardIds.length;
+      if (!solvedSlots.has(slot)) {
+        return index;
+      }
+    }
+    // The end of the queue was reached — continue with the words that are
+    // still waiting.
+    return firstOpenPendingSlot >= 0
+      ? session.cardIds.length + firstOpenPendingSlot
+      : queue.length;
+  })();
 
   /**
    * The section is over once the lesson walked past every card of the queue
@@ -297,16 +311,25 @@ export async function submitAnswer(
    * stays on it and comes back, so the lesson cannot end while it is not
    * empty.
    */
-  const completed = nextIndex >= queue.length && pendingCardIds.length === 0;
+  const remainingPending = pendingSlots.filter(
+    (id, slot) => Boolean(id) && !solvedSlots.has(slot),
+  );
+  const completed = nextIndex >= queue.length && remainingPending.length === 0;
 
   await Session.updateOne(
     { _id: sessionId, anonymousId },
     {
       $set: {
         currentIndex: nextIndex,
-        pendingCardIds: pendingCardIds
+        /**
+         * The pending slots keep their place for the whole lesson, so a
+         * solved word leaves an empty slot behind. The solved slots are
+         * recorded separately so the queue positions stay stable.
+         */
+        pendingCardIds: pendingSlots
           .filter(Boolean)
           .map((id) => new mongoose.Types.ObjectId(id)),
+        pendingSolvedSlots: [...solvedSlots],
         correctCount: stats.correctCount,
         incorrectCount: stats.incorrectCount,
         accuracy: stats.accuracy,
@@ -326,9 +349,6 @@ export async function submitAnswer(
       nextCard = toCardPayload(next, nextIndex, queue.length);
     }
   }
-
-  /** The pending cards that still have to be said correctly. */
-  const remainingPending = pendingCardIds.filter(Boolean);
 
   return {
     verdict: grade.verdict,
