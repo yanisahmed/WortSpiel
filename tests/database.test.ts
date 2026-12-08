@@ -531,6 +531,107 @@ describe('database layer', () => {
     expect(String(stored?.pendingCardIds[0])).toBe(String(first[0]!.id));
   });
 
+  it('walks a multi-card lesson through the repeat queue without skipping a word', async () => {
+    // Three words, all answered wrongly first, then corrected one by one.
+    // Every word must come back exactly once and the section must end only
+    // after the last one was said correctly.
+    await Vocabulary.create([
+      {
+        bangla: 'পানি',
+        german: 'Wasser',
+        article: 'das',
+        partOfSpeech: 'noun',
+        requireArticle: true,
+        level: 'A1',
+        topic: 'Food & Drinks',
+        pronunciation: 'VA-ser',
+        exampleSentence: 'Das Wasser ist klar.',
+        exampleBangla: 'পানি পরিষ্কার।',
+      },
+      {
+        bangla: 'বই',
+        german: 'Buch',
+        article: 'das',
+        partOfSpeech: 'noun',
+        requireArticle: true,
+        level: 'A1',
+        topic: 'Food & Drinks',
+        pronunciation: 'bookh',
+        exampleSentence: 'Das Buch ist neu.',
+        exampleBangla: 'বইটি নতুন।',
+      },
+      {
+        bangla: 'রাস্তা',
+        german: 'Straße',
+        article: 'die',
+        partOfSpeech: 'noun',
+        requireArticle: true,
+        level: 'A1',
+        topic: 'Food & Drinks',
+        pronunciation: 'SHTRAH-seh',
+        exampleSentence: 'Die Straße ist lang.',
+        exampleBangla: 'রাস্তাটি লম্বা।',
+      },
+    ]);
+
+    const started = await startSession({
+      anonymousId: 'anon-multi',
+      mode: 'speak',
+      level: 'A1',
+      topic: 'Food & Drinks',
+      count: 3,
+    });
+
+    const session = await Session.findById(started.sessionId).lean();
+    const ids = session!.cardIds.map(String);
+    expect(ids).toHaveLength(3);
+
+    // Every card is answered wrongly, so all three are queued for a repeat.
+    for (let index = 0; index < 3; index += 1) {
+      const result = await submitAnswer(
+        started.sessionId,
+        'anon-multi',
+        'Banane',
+        index,
+      );
+      expect(result.verdict).toBe('incorrect');
+      expect(result.remainingWrongCount).toBe(index + 1);
+      expect(result.completed).toBe(false);
+    }
+
+    const afterWrong = await Session.findById(started.sessionId).lean();
+    expect(afterWrong?.pendingCardIds).toHaveLength(3);
+    expect(afterWrong?.currentIndex).toBe(3);
+
+    // The three words come back in the order they were queued. Answering a
+    // pending word correctly leaves the lesson on the same slot, because the
+    // words behind it move one slot to the left.
+    for (let index = 0; index < 3; index += 1) {
+      const card = await getVocabularyByIds([ids[index]!]);
+      const word = `${card[0]!.article} ${card[0]!.german}`;
+
+      const result = await submitAnswer(
+        started.sessionId,
+        'anon-multi',
+        word,
+        3,
+      );
+
+      expect(result.verdict).toBe('correct');
+      expect(result.remainingWrongCount).toBe(2 - index);
+      // The section ends with the last word.
+      expect(result.completed).toBe(index === 2);
+    }
+
+    const stored = await Session.findById(started.sessionId).lean();
+    expect(stored?.status).toBe('completed');
+    expect(stored?.pendingCardIds).toHaveLength(0);
+    // Every word was answered wrongly once and correctly once.
+    expect(stored?.correctCount).toBe(3);
+    expect(stored?.incorrectCount).toBe(3);
+  });
+
+
   it('fetches vocabulary items by id in the given order', async () => {
     await upsertVocabulary([
       {

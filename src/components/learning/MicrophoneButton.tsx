@@ -54,16 +54,6 @@ export function MicrophoneButton({
           disabled={disabled || isBlocked || isProcessing}
           aria-label={label}
           whileTap={{ scale: 0.94 }}
-          animate={
-            isListening
-              ? { scale: [1, 1.06, 1] }
-              : { scale: 1 }
-          }
-          transition={
-            isListening
-              ? { duration: 1.4, repeat: Infinity, ease: 'easeInOut' }
-              : { duration: 0.2 }
-          }
           className={cn(
             'relative grid size-24 place-items-center rounded-full text-white shadow-lg transition-colors disabled:opacity-60',
             isListening && 'bg-destructive',

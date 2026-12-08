@@ -196,8 +196,20 @@ export async function submitAnswer(
     (row) => String(row.vocabularyId) === current.id,
   );
 
+  /**
+   * The session statistics continue from what was already recorded.
+   *
+   * Building them from scratch would make every answer overwrite the counts
+   * of the previous ones, so a lesson would only ever report its last word.
+   */
   const stats: SessionStats = applyAnswerToStats(
-    createStats(session.totalWords),
+    {
+      ...createStats(session.totalWords),
+      correctCount: session.correctCount,
+      incorrectCount: session.incorrectCount,
+      mistakes: (session.mistakes ?? []).map(String),
+      newWords: (session.newWords ?? []).map(String),
+    },
     current.id,
     grade.verdict,
     isNewWord,
@@ -217,23 +229,53 @@ export async function submitAnswer(
    *
    * A wrong answer puts the card back on the list; a correct answer takes it
    * off again. The section only ends once the list is empty.
+   *
+   * The queue is the original cards followed by the pending ones. A card can
+   * therefore appear twice — once in each part — so the position of the
+   * answered card is taken from the current index rather than from the first
+   * match in the queue.
    */
   const pendingCardIds = (session.pendingCardIds ?? []).map(String);
   const answeredCardId = String(current.id);
 
+  /**
+   * Where the lesson continues.
+   *
+   * The queue grows at its end: a card that was answered wrongly is appended
+   * to the pending list and comes back after the original cards are done. A
+   * card that is answered correctly in the pending region leaves the list, so
+   * the pending cards behind it move one slot to the left. The lesson
+   * therefore continues at the slot after the current one, corrected by that
+   * shift.
+   */
+  const answeredInPendingRegion =
+    session.currentIndex >= session.cardIds.length;
+  let nextIndex = session.currentIndex + 1;
+
   if (grade.verdict === 'correct') {
     const index = pendingCardIds.indexOf(answeredCardId);
     if (index >= 0) {
+      /**
+       * The pending cards behind the answered one move one slot to the left.
+       *
+       * If any are left, the slot the learner is on now holds the next
+       * pending card, so the lesson stays on the same index instead of
+       * skipping a word. If it was the last pending card, the section is
+       * over.
+       */
+      const pendingBehind = pendingCardIds.length - index - 1;
       pendingCardIds.splice(index, 1);
+      nextIndex = answeredInPendingRegion
+        ? pendingBehind > 0
+          ? session.currentIndex
+          : session.cardIds.length
+        : session.currentIndex + 1;
     }
   } else if (!pendingCardIds.includes(answeredCardId)) {
     pendingCardIds.push(answeredCardId);
   }
 
-  // The queue continues with the pending cards once the original ones are done.
   const queue = [...session.cardIds.map(String), ...pendingCardIds];
-  const queueIndex = queue.indexOf(answeredCardId, session.currentIndex);
-  const nextIndex = queueIndex >= 0 ? queueIndex + 1 : session.currentIndex;
   const completed = nextIndex >= queue.length;
 
   await Session.updateOne(
@@ -241,9 +283,9 @@ export async function submitAnswer(
     {
       $set: {
         currentIndex: nextIndex,
-        pendingCardIds: pendingCardIds.map(
-          (id) => new mongoose.Types.ObjectId(id),
-        ),
+        pendingCardIds: pendingCardIds
+          .filter(Boolean)
+          .map((id) => new mongoose.Types.ObjectId(id)),
         correctCount: stats.correctCount,
         incorrectCount: stats.incorrectCount,
         accuracy: stats.accuracy,
@@ -264,6 +306,9 @@ export async function submitAnswer(
     }
   }
 
+  /** The pending cards that still have to be said correctly. */
+  const remainingPending = pendingCardIds.filter(Boolean);
+
   return {
     verdict: grade.verdict,
     reveal: toAnswerReveal(current),
@@ -274,7 +319,7 @@ export async function submitAnswer(
     total: queue.length,
     completed,
     nextCard,
-    remainingWrongCount: pendingCardIds.length,
+    remainingWrongCount: remainingPending.length,
   };
 }
 

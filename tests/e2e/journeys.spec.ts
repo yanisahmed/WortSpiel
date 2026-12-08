@@ -163,14 +163,17 @@ test.describe('WortSpiel learner journeys', () => {
   });
 
   test('the learner can pause the microphone', async ({ page }) => {
-    // The microphone has to open by itself first, which can take a moment
-    // when the browser is busy with the previous journey.
+    // The microphone opens by itself when the lesson starts. That can take a
+    // moment when the browser is still busy with the previous journey.
     test.setTimeout(60_000);
 
     await seedIdentity(page, 'e2e-pause-microphone');
     await openLesson(page);
 
-    await page.getByRole('button', { name: /pause the microphone/i }).click();
+    // Wait for the microphone to be open before pausing it.
+    const pauseButton = page.getByRole('button', { name: /pause the microphone/i });
+    await expect(pauseButton).toBeVisible({ timeout: 30_000 });
+    await pauseButton.click({ timeout: 30_000 });
 
     // Paused — the button offers to start again.
     await expect(
