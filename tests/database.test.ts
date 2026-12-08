@@ -631,6 +631,96 @@ describe('database layer', () => {
     expect(stored?.incorrectCount).toBe(3);
   });
 
+  it('keeps the section open while a wrong word is still on the repeat list', async () => {
+    // Two words: the first is answered wrongly, the second correctly. The
+    // first word has to come back, and the section may only end once it was
+    // said correctly.
+    await Vocabulary.create([
+      {
+        bangla: 'পানি',
+        german: 'Wasser',
+        article: 'das',
+        partOfSpeech: 'noun',
+        requireArticle: true,
+        level: 'A1',
+        topic: 'Food & Drinks',
+        pronunciation: 'VA-ser',
+        exampleSentence: 'Das Wasser ist klar.',
+        exampleBangla: 'পানি পরিষ্কার।',
+      },
+      {
+        bangla: 'বই',
+        german: 'Buch',
+        article: 'das',
+        partOfSpeech: 'noun',
+        requireArticle: true,
+        level: 'A1',
+        topic: 'Food & Drinks',
+        pronunciation: 'bookh',
+        exampleSentence: 'Das Buch ist neu.',
+        exampleBangla: 'বইটি নতুন।',
+      },
+    ]);
+
+    const started = await startSession({
+      anonymousId: 'anon-mixed',
+      mode: 'speak',
+      level: 'A1',
+      topic: 'Food & Drinks',
+      count: 2,
+    });
+
+    const session = await Session.findById(started.sessionId).lean();
+    const ids = session!.cardIds.map(String);
+
+    // The first word is answered wrongly.
+    const wrong = await submitAnswer(
+      started.sessionId,
+      'anon-mixed',
+      'Banane',
+      0,
+    );
+    expect(wrong.verdict).toBe('incorrect');
+    expect(wrong.remainingWrongCount).toBe(1);
+    expect(wrong.completed).toBe(false);
+
+    // The second word is answered correctly.
+    const second = await getVocabularyByIds([ids[1]!]);
+    const secondWord = `${second[0]!.article} ${second[0]!.german}`;
+    const correct = await submitAnswer(
+      started.sessionId,
+      'anon-mixed',
+      secondWord,
+      1,
+    );
+    expect(correct.verdict).toBe('correct');
+    // The wrong word is still waiting, so the section is not over.
+    expect(correct.remainingWrongCount).toBe(1);
+    expect(correct.completed).toBe(false);
+
+    // The first word comes back and ends the section once it is correct.
+    const first = await getVocabularyByIds([ids[0]!]);
+    const firstWord = `${first[0]!.article} ${first[0]!.german}`;
+    const last = await submitAnswer(
+      started.sessionId,
+      'anon-mixed',
+      firstWord,
+      correct.nextCard!.index,
+    );
+    expect(last.verdict).toBe('correct');
+    expect(last.remainingWrongCount).toBe(0);
+    expect(last.completed).toBe(true);
+
+    const stored = await Session.findById(started.sessionId).lean();
+    expect(stored?.status).toBe('completed');
+    expect(stored?.pendingCardIds).toHaveLength(0);
+    // One word was answered wrongly once and correctly once, the other only
+    // correctly.
+    expect(stored?.correctCount).toBe(2);
+    expect(stored?.incorrectCount).toBe(1);
+  });
+
+
 
   it('fetches vocabulary items by id in the given order', async () => {
     await upsertVocabulary([

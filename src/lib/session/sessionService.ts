@@ -260,8 +260,8 @@ export async function submitAnswer(
        *
        * If any are left, the slot the learner is on now holds the next
        * pending card, so the lesson stays on the same index instead of
-       * skipping a word. If it was the last pending card, the section is
-       * over.
+       * skipping a word. If it was the last pending card, the lesson goes
+       * back to the start of the pending region.
        */
       const pendingBehind = pendingCardIds.length - index - 1;
       pendingCardIds.splice(index, 1);
@@ -276,7 +276,16 @@ export async function submitAnswer(
   }
 
   const queue = [...session.cardIds.map(String), ...pendingCardIds];
-  const completed = nextIndex >= queue.length;
+
+  /**
+   * The section is over once the lesson walked past every card of the queue
+   * and no word is left waiting to be said correctly.
+   *
+   * The pending list is what decides it: a word that was answered wrongly
+   * stays on it and comes back, so the lesson cannot end while it is not
+   * empty.
+   */
+  const completed = nextIndex >= queue.length && pendingCardIds.length === 0;
 
   await Session.updateOne(
     { _id: sessionId, anonymousId },
