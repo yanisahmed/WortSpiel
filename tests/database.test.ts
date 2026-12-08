@@ -433,6 +433,104 @@ describe('database layer', () => {
     ).rejects.toThrow('SESSION_NOT_FOUND');
   });
 
+  it('repeats a wrong word until it is answered correctly', async () => {
+    await Vocabulary.create({
+      bangla: 'পানি',
+      german: 'Wasser',
+      article: 'das',
+      partOfSpeech: 'noun',
+      requireArticle: true,
+      level: 'A1',
+      topic: 'Food & Drinks',
+      pronunciation: 'VA-ser',
+      exampleSentence: 'Das Wasser ist klar.',
+      exampleBangla: 'পানি পরিষ্কার।',
+    });
+
+    const started = await startSession({
+      anonymousId: 'anon-1',
+      mode: 'speak',
+      level: 'A1',
+      count: 5,
+    });
+
+    const session = await Session.findById(started.sessionId).lean();
+    const first = await getVocabularyByIds([String(session?.cardIds[0])]);
+    const correctAnswer = `${first[0]!.article} ${first[0]!.german}`;
+
+    // A wrong answer puts the word on the repeat list.
+    const wrong = await submitAnswer(
+      started.sessionId,
+      'anon-1',
+      'Banane',
+      0,
+    );
+
+    expect(wrong.verdict).toBe('incorrect');
+    expect(wrong.remainingWrongCount).toBe(1);
+    // The session is not over — the word has to come back.
+    expect(wrong.completed).toBe(false);
+    expect(wrong.nextCard?.id).toBe(first[0]!.id);
+
+    // Answering it correctly takes it off the repeat list and ends the lesson.
+    const correct = await submitAnswer(
+      started.sessionId,
+      'anon-1',
+      correctAnswer,
+      1,
+    );
+
+    expect(correct.verdict).toBe('correct');
+    expect(correct.remainingWrongCount).toBe(0);
+    expect(correct.completed).toBe(true);
+    expect(correct.nextCard).toBeUndefined();
+
+    const stored = await Session.findById(started.sessionId).lean();
+    expect(stored?.pendingCardIds).toHaveLength(0);
+    expect(stored?.status).toBe('completed');
+  });
+
+  it('keeps a wrong word on the repeat list until it is said correctly', async () => {
+    await Vocabulary.create({
+      bangla: 'পানি',
+      german: 'Wasser',
+      article: 'das',
+      partOfSpeech: 'noun',
+      requireArticle: true,
+      level: 'A1',
+      topic: 'Food & Drinks',
+      pronunciation: 'VA-ser',
+      exampleSentence: 'Das Wasser ist klar.',
+      exampleBangla: 'পানি পরিষ্কার।',
+    });
+
+    const started = await startSession({
+      anonymousId: 'anon-1',
+      mode: 'speak',
+      level: 'A1',
+      count: 5,
+    });
+
+    const session = await Session.findById(started.sessionId).lean();
+    const first = await getVocabularyByIds([String(session?.cardIds[0])]);
+
+    // Wrong twice in a row — the word is only queued once.
+    await submitAnswer(started.sessionId, 'anon-1', 'Banane', 0);
+    const second = await submitAnswer(
+      started.sessionId,
+      'anon-1',
+      'Apfel',
+      1,
+    );
+
+    expect(second.verdict).toBe('incorrect');
+    expect(second.remainingWrongCount).toBe(1);
+
+    const stored = await Session.findById(started.sessionId).lean();
+    expect(stored?.pendingCardIds).toHaveLength(1);
+    expect(String(stored?.pendingCardIds[0])).toBe(String(first[0]!.id));
+  });
+
   it('fetches vocabulary items by id in the given order', async () => {
     await upsertVocabulary([
       {

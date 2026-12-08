@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye, Lightbulb, X } from 'lucide-react';
 
-import { AnswerFeedback } from '@/components/learning/AnswerFeedback';
+import { CardResult, CorrectFlash } from '@/components/learning/CardResult';
 import { FlashcardFace, LessonProgressBar } from '@/components/learning/LessonProgressBar';
 import { MicStatus } from '@/components/learning/MicStatus';
 import { MicrophoneButton } from '@/components/learning/MicrophoneButton';
@@ -24,8 +24,19 @@ import { useSpeechRecognition } from '@/lib/speech/useSpeechRecognition';
 import type { AnswerReveal, CardPayload } from '@/lib/types/vocabulary';
 import type { SubmitAnswerResponse, Verdict } from '@/lib/types/session';
 
-/** How long the success state stays on screen before advancing. */
-export const AUTO_ADVANCE_DELAY_MS = 900;
+/**
+ * How long the correct answer stays on screen before the next word.
+ *
+ * The answer itself is never shown — only a brief confirmation.
+ */
+export const CORRECT_FEEDBACK_MS = 700;
+
+/**
+ * How long the correct word stays on screen after a wrong answer.
+ *
+ * Long enough to read it and say it back, short enough to keep the pace.
+ */
+export const WRONG_FEEDBACK_MS = 2600;
 
 /** Props for the flashcard session. */
 export type FlashcardSessionProps = {
@@ -54,6 +65,9 @@ export function FlashcardSession({
   const [wasRevealed, setWasRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSectionComplete, setIsSectionComplete] = useState(false);
+  const [isCorrect, setIsCorrect] = useState(false);
+  /** How many words still have to be said correctly. */
+  const [remainingWrongCount, setRemainingWrongCount] = useState(0);
 
   // Guards against a second submission for the same card.
   const answeredCardRef = useRef(false);
@@ -128,29 +142,37 @@ export function FlashcardSession({
   }, [sessionId]);
 
   /**
-   * Move to the next card once the success animation has played.
+   * Move to the next card once the result has been shown.
+   *
+   * A correct answer is confirmed briefly and the answer itself is never
+   * displayed. A wrong answer stays on screen long enough to read the
+   * correct word before the lesson moves on.
    */
-  const scheduleAdvance = useCallback((result: SubmitAnswerResponse) => {
-    advanceTimerRef.current = setTimeout(() => {
-      advanceTimerRef.current = null;
+  const scheduleAdvance = useCallback(
+    (result: SubmitAnswerResponse, delayMs: number) => {
+      advanceTimerRef.current = setTimeout(() => {
+        advanceTimerRef.current = null;
 
-      if (result.completed || !result.nextCard) {
-        // The section is finished — say so instead of jumping to the summary.
-        setIsSectionComplete(true);
+        if (result.completed || !result.nextCard) {
+          // The section is finished — say so instead of jumping to the summary.
+          setIsSectionComplete(true);
+          resetSpeechRef.current();
+          return;
+        }
+
+        setCard(result.nextCard);
+        setReveal(null);
+        setVerdict(null);
+        setWasRevealed(false);
+        setShowArticleHint(false);
+        setIsCorrect(false);
+        answeredCardRef.current = false;
         resetSpeechRef.current();
-        return;
-      }
-
-      setCard(result.nextCard);
-      setReveal(null);
-      setVerdict(null);
-      setWasRevealed(false);
-      setShowArticleHint(false);
-      answeredCardRef.current = false;
-      resetSpeechRef.current();
-      resumeSpeech();
-    }, AUTO_ADVANCE_DELAY_MS);
-  }, [resumeSpeech]);
+        resumeSpeech();
+      }, delayMs);
+    },
+    [resumeSpeech],
+  );
 
   /**
    * Submit an answer to the server and apply the verdict.
@@ -196,17 +218,24 @@ export function FlashcardSession({
         const result = (await response.json()) as SubmitAnswerResponse;
 
         setVerdict(result.verdict);
-        setReveal(result.reveal);
+        setRemainingWrongCount(result.remainingWrongCount ?? 0);
 
         if (result.verdict === 'correct') {
           // A short chime confirms the answer without looking at the screen.
           void playSuccessSound();
-          scheduleAdvance(result);
+          // The correct answer is never shown — only a brief confirmation.
+          setReveal(null);
+          setIsCorrect(true);
+          scheduleAdvance(result, CORRECT_FEEDBACK_MS);
         } else {
+          // A wrong answer shows the correct word in place of the card.
           // The microphone entered `processing` when the final transcript
           // arrived. Leave that state for every other verdict, otherwise the
           // button stays stuck on "Checking your answer…".
+          setIsCorrect(false);
+          setReveal(result.reveal);
           resetSpeechRef.current();
+          scheduleAdvance(result, WRONG_FEEDBACK_MS);
         }
       } catch (submitError) {
         answeredCardRef.current = false;
@@ -253,53 +282,8 @@ export function FlashcardSession({
       unlockAudio();
       resetSpeechRef.current();
       closeAudioContext();
-    };  }, []);
-
-  /**
-   * Retry the current card after an incorrect answer.
-   */
-  function handleTryAgain() {
-    setReveal(null);
-    setVerdict(null);
-    setWasRevealed(false);
-    answeredCardRef.current = false;
-    resetSpeechRef.current();
-    resumeSpeech();
-  }
-
-  /**
-   * Continue to the next card without answering again.
-   */
-  function handleContinue() {
-    answeredCardRef.current = false;
-    resetSpeechRef.current();
-
-    if (card.index + 1 >= card.total) {
-      setIsSectionComplete(true);
-      return;
-    }
-
-    // The learner moves on to the next card instead of leaving the section.
-    void fetch(`/api/session/${sessionId}/card`, {
-      headers: withAnonymousId(),
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error('Could not load the next card.');
-        }
-
-        const data = (await response.json()) as { card: CardPayload };
-        setCard(data.card);
-        setReveal(null);
-        setVerdict(null);
-        setWasRevealed(false);
-        setShowArticleHint(false);
-        resumeSpeech();
-      })
-      .catch(() => {
-        // Keep the current card; the learner can retry the answer.
-      });
-  }
+    };
+  }, []);
 
   /**
    * Pause or resume the microphone.
@@ -326,12 +310,14 @@ export function FlashcardSession({
 
   /**
    * Reveal the answer without answering.
+   *
+   * The word is shown in place of the card and the lesson moves on, exactly
+   * as it does for a wrong answer.
    */
   function handleReveal() {
     setWasRevealed(true);
     setVerdict('incorrect');
     resetSpeechRef.current();
-    resumeSpeech();
     void fetch(`/api/session/${sessionId}/answer`, {
       method: 'POST',
       headers: withAnonymousId(),
@@ -346,6 +332,7 @@ export function FlashcardSession({
         }
         const result = (await response.json()) as SubmitAnswerResponse;
         setReveal(result.reveal);
+        scheduleAdvance(result, WRONG_FEEDBACK_MS);
       })
       .catch(() => {
         // The reveal is best-effort; the UI already shows the wrong state.
@@ -376,28 +363,78 @@ export function FlashcardSession({
 
       <section className="flex flex-1 flex-col gap-5">
         <Card className="flex flex-col items-center justify-center gap-4 p-8 sm:p-10">
-          <FlashcardFace
-            bangla={card.bangla}
-            category={card.topic}
-            articleHint={card.articleHint}
-            showArticleHint={showArticleHint}
-          />
+          <AnimatePresence mode="wait">
+            {isSectionComplete ? (
+              <motion.div
+                key="complete"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              >
+                <SectionComplete total={card.total} onFinish={handleFinish} />
+              </motion.div>
+            ) : reveal ? (
+              // A wrong answer takes over the card, so the learner reads the
+              // correct word instead of a small panel below it.
+              <motion.div
+                key="result"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="flex w-full flex-col items-center"
+              >
+                <CardResult
+                  verdict={verdict ?? 'incorrect'}
+                  reveal={reveal}
+                  wasRevealed={wasRevealed}
+                  remainingCount={remainingWrongCount}
+                />
+              </motion.div>
+            ) : isCorrect ? (
+              // The correct answer is confirmed briefly and never spelled out.
+              <motion.div
+                key="correct"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="flex w-full flex-col items-center"
+              >
+                <CorrectFlash total={card.total - card.index - 1} />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="practice"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="flex w-full flex-col items-center gap-4"
+              >
+                <FlashcardFace
+                  bangla={card.bangla}
+                  category={card.topic}
+                  articleHint={card.articleHint}
+                  showArticleHint={showArticleHint}
+                />
 
-          <p lang="bn" className="text-bangla-word text-base text-muted-foreground">
-            জার্মান শব্দটি বলুন
-          </p>
+                <p
+                  lang="bn"
+                  className="text-bangla-word text-base text-muted-foreground"
+                >
+                  জার্মান শব্দটি বলুন
+                </p>
 
-          {!reveal ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowArticleHint((current) => !current)}
-              aria-pressed={showArticleHint}
-            >
-              <Lightbulb aria-hidden="true" />
-              {showArticleHint ? 'Hide hint' : 'Show article hint'}
-            </Button>
-          ) : null}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowArticleHint((current) => !current)}
+                  aria-pressed={showArticleHint}
+                >
+                  <Lightbulb aria-hidden="true" />
+                  {showArticleHint ? 'Hide hint' : 'Show article hint'}
+                </Button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </Card>
 
         {error ? (
@@ -409,63 +446,30 @@ export function FlashcardSession({
           </p>
         ) : null}
 
-        <AnimatePresence mode="wait">
-          {isSectionComplete ? (
-            <motion.div
-              key="complete"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              <SectionComplete
-                total={card.total}
-                onFinish={handleFinish}
-              />
-            </motion.div>
-          ) : !reveal ? (
-            <motion.div
-              key="practice"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-4"
-            >
-              <MicrophoneButton
-                status={speech.status}
-                onClick={handleToggleMicrophone}
-                interimTranscript={speech.interimTranscript}
-                disabled={isSubmitting}
-                isHolding={speech.isContinuous}
-              />
+        {!reveal && !isCorrect && !isSectionComplete ? (
+          <div className="flex flex-col items-center gap-4">
+            <MicrophoneButton
+              status={speech.status}
+              onClick={handleToggleMicrophone}
+              interimTranscript={speech.interimTranscript}
+              disabled={isSubmitting}
+              isHolding={speech.isContinuous}
+            />
 
-              <MicStatus
-                status={speech.status}
-                isHolding={speech.isContinuous}
-              />
+            <MicStatus status={speech.status} isHolding={speech.isContinuous} />
 
-              <TextAnswerInput
-                onSubmit={(answer) => void submitAnswer(answer)}
-                disabled={isSubmitting}
-                isPrimary={speech.prefersTextInput}
-              />
+            <TextAnswerInput
+              onSubmit={(answer) => void submitAnswer(answer)}
+              disabled={isSubmitting}
+              isPrimary={speech.prefersTextInput}
+            />
 
-              <Button variant="ghost" size="sm" onClick={handleReveal}>
-                <Eye aria-hidden="true" />
-                Show the answer
-              </Button>
-            </motion.div>
-          ) : (
-            <motion.div key="feedback" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              <AnswerFeedback
-                verdict={verdict ?? 'incorrect'}
-                reveal={reveal}
-                onTryAgain={handleTryAgain}
-                onContinue={handleContinue}
-                wasRevealed={wasRevealed}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+            <Button variant="ghost" size="sm" onClick={handleReveal}>
+              <Eye aria-hidden="true" />
+              Show the answer
+            </Button>
+          </div>
+        ) : null}
       </section>
     </main>
   );

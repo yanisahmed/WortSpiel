@@ -200,6 +200,7 @@ function answerPayload(verdict: 'correct' | 'incorrect', isLastCard = false) {
     total: 8,
     completed: isLastCard,
     nextCard: isLastCard ? undefined : secondCard,
+    remainingWrongCount: isLastCard ? 0 : 1,
   };
 }
 
@@ -413,10 +414,13 @@ describe('FlashcardSession microphone flow', () => {
       timeout: 3000,
     });
 
-    // An incorrect verdict must leave "processing" as well, and the learner
-    // gets the "Try again" affordance instead of a frozen microphone.
+    // A wrong answer leaves "processing" and shows the correct word in place
+    // of the card. There is no "Try again" button — the lesson moves on.
     await expectMicNotStuck();
-    expect(screen.getByRole('button', { name: /try again/i })).toBeEnabled();
+    expect(screen.getByText(/not quite/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /try again/i }),
+    ).not.toBeInTheDocument();
   });
 
   it('recovers from a stale card submission and frees the microphone', async () => {
@@ -499,5 +503,112 @@ describe('FlashcardSession microphone flow', () => {
     expect(
       screen.getByRole('button', { name: /see my results/i }),
     ).toBeInTheDocument();
+  });
+
+  it('never shows the answer when the answer is correct', async () => {
+    renderSession();
+
+    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await speak('Wasser');
+
+    await waitFor(() => expect(submittedIndexes).toEqual([0]), {
+      timeout: 3000,
+    });
+
+    // A short confirmation, but never the German word.
+    await waitFor(
+      () => {
+        expect(screen.getByText(/correct!/i)).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+    expect(screen.queryByText(/Wasser/)).not.toBeInTheDocument();
+  });
+
+  it('shows the answer in place of the card when the answer is wrong', async () => {
+    verdict = 'incorrect';
+    renderSession();
+
+    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await speak('quatsch');
+
+    await waitFor(() => expect(submittedIndexes).toEqual([0]), {
+      timeout: 3000,
+    });
+
+    // The correct word replaces the card, and the Bangla prompt is gone.
+    await waitFor(
+      () => {
+        const matches = screen.getAllByText((_content, element) =>
+          (element?.textContent ?? '').includes('Wasser'),
+        );
+        expect(matches.length).toBeGreaterThan(0);
+      },
+      { timeout: 3000 },
+    );
+    // The card prompt is gone — the result replaced it.
+    expect(
+      screen.queryByText('পানি', { selector: '.text-bangla-word.text-center' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('moves on by itself after a wrong answer', async () => {
+    verdict = 'incorrect';
+    renderSession();
+
+    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await speak('quatsch');
+
+    await waitFor(() => expect(submittedIndexes).toEqual([0]), {
+      timeout: 3000,
+    });
+
+    // The next card arrives without the learner pressing anything.
+    await waitFor(
+      () => {
+        expect(screen.getByText(/অনুগ্রহ করে/)).toBeInTheDocument();
+      },
+      { timeout: 8000 },
+    );
+  });
+
+  it('never renders a separate feedback panel below the card', async () => {
+    verdict = 'incorrect';
+    renderSession();
+
+    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await speak('quatsch');
+
+    await waitFor(() => expect(submittedIndexes).toEqual([0]), {
+      timeout: 3000,
+    });
+
+    // The old bottom panel offered "Try again" and "Continue". Both are gone.
+    expect(
+      screen.queryByRole('button', { name: /try again/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^continue$/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('tells the learner that a wrong word will come back', async () => {
+    verdict = 'incorrect';
+    renderSession();
+
+    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await speak('quatsch');
+
+    await waitFor(() => expect(submittedIndexes).toEqual([0]), {
+      timeout: 3000,
+    });
+
+    // The server reported one word still to be said correctly.
+    await waitFor(
+      () => {
+        expect(screen.getByText(/will come back later/i)).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
   });
 });

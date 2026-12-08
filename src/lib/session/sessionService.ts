@@ -1,5 +1,7 @@
 import 'server-only';
 
+import mongoose from 'mongoose';
+
 import { connectToDatabase } from '@/lib/db/connect';
 import { Session } from '@/lib/db/models/Session';
 import { getProgressRows, recordAttempt } from '@/lib/progress/recorder';
@@ -115,6 +117,7 @@ export async function startSession(
     level: options.level,
     topic: options.topic,
     cardIds: vocabulary.map((item) => item.id),
+    pendingCardIds: [],
     currentIndex: 0,
     status: 'active',
     totalWords: vocabulary.length,
@@ -165,7 +168,22 @@ export async function submitAnswer(
     throw new Error('STALE_CARD');
   }
 
-  const vocabulary = await getVocabularyByIds([String(session.cardIds[session.currentIndex])]);
+  /**
+   * The queue holds the original cards followed by the ones that still have
+   * to be said correctly, so `currentIndex` is looked up in the combined
+   * queue rather than in the original card list.
+   */
+  const cardQueue = [
+    ...session.cardIds.map(String),
+    ...(session.pendingCardIds ?? []).map(String),
+  ];
+  const currentId = cardQueue[session.currentIndex];
+
+  if (!currentId) {
+    throw new Error('CARD_NOT_FOUND');
+  }
+
+  const vocabulary = await getVocabularyByIds([currentId]);
   const current = vocabulary[0];
   if (!current) {
     throw new Error('CARD_NOT_FOUND');
@@ -194,14 +212,38 @@ export async function submitAnswer(
     isNewWord,
   });
 
-  const completed = session.currentIndex + 1 >= session.totalWords;
-  const nextIndex = completed ? session.currentIndex : session.currentIndex + 1;
+  /**
+   * Cards the learner still has to say correctly.
+   *
+   * A wrong answer puts the card back on the list; a correct answer takes it
+   * off again. The section only ends once the list is empty.
+   */
+  const pendingCardIds = (session.pendingCardIds ?? []).map(String);
+  const answeredCardId = String(current.id);
+
+  if (grade.verdict === 'correct') {
+    const index = pendingCardIds.indexOf(answeredCardId);
+    if (index >= 0) {
+      pendingCardIds.splice(index, 1);
+    }
+  } else if (!pendingCardIds.includes(answeredCardId)) {
+    pendingCardIds.push(answeredCardId);
+  }
+
+  // The queue continues with the pending cards once the original ones are done.
+  const queue = [...session.cardIds.map(String), ...pendingCardIds];
+  const queueIndex = queue.indexOf(answeredCardId, session.currentIndex);
+  const nextIndex = queueIndex >= 0 ? queueIndex + 1 : session.currentIndex;
+  const completed = nextIndex >= queue.length;
 
   await Session.updateOne(
     { _id: sessionId, anonymousId },
     {
       $set: {
         currentIndex: nextIndex,
+        pendingCardIds: pendingCardIds.map(
+          (id) => new mongoose.Types.ObjectId(id),
+        ),
         correctCount: stats.correctCount,
         incorrectCount: stats.incorrectCount,
         accuracy: stats.accuracy,
@@ -215,12 +257,10 @@ export async function submitAnswer(
 
   let nextCard: CardPayload | undefined;
   if (!completed) {
-    const nextVocabulary = await getVocabularyByIds([
-      String(session.cardIds[nextIndex]),
-    ]);
+    const nextVocabulary = await getVocabularyByIds([queue[nextIndex] as string]);
     const next = nextVocabulary[0];
     if (next) {
-      nextCard = toCardPayload(next, nextIndex, session.totalWords);
+      nextCard = toCardPayload(next, nextIndex, queue.length);
     }
   }
 
@@ -231,9 +271,10 @@ export async function submitAnswer(
     incorrectCount: stats.incorrectCount,
     accuracy: stats.accuracy,
     index: nextIndex,
-    total: session.totalWords,
+    total: queue.length,
     completed,
     nextCard,
+    remainingWrongCount: pendingCardIds.length,
   };
 }
 

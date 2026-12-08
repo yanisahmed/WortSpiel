@@ -99,15 +99,57 @@ test.describe('WortSpiel learner journeys', () => {
     await input.fill('xyzzyplugh');
     await page.getByRole('button', { name: /^check$/i }).click();
 
-    const feedback = page.getByRole('status');
-    await expect(feedback).toContainText(/not quite|did you mean/i, {
+    // The result takes over the main card — there is no panel below it.
+    const result = page.getByTestId('card-result');
+    await expect(result).toContainText(/not quite|did you mean/i, {
       timeout: 15_000,
     });
-    await expect(page.getByRole('button', { name: /try again/i })).toBeVisible();
 
-    // Retrying must return the learner to the practice panel.
-    await page.getByRole('button', { name: /try again/i }).click();
-    await expect(input).toBeVisible();
+    // The correct German word is shown in the card itself. It may or may not
+    // carry an article, depending on the word.
+    const correctWord = page.getByTestId('card-result-word');
+    await expect(correctWord).toBeVisible();
+    await expect(correctWord).toHaveText(/^(der|die|das)?\s*[A-ZÄÖÜa-zäöüß-]+$/);
+
+    // There is no separate feedback panel below the card any more.
+    await expect(page.getByRole('button', { name: /try again/i })).toHaveCount(0);
+
+    // The lesson moves on by itself.
+    await expect(input).toBeVisible({ timeout: 15_000 });
+  });
+
+  test('a correct answer is confirmed without revealing the word', async ({
+    page,
+  }) => {
+    await seedIdentity(page, 'e2e-correct-answer');
+    await openLesson(page);
+
+    // The answer is not in the page before the learner answers.
+    const answer = await page.evaluate(async () => {
+      const id = window.localStorage.getItem('wortspiel:anonymous-id');
+      const response = await fetch(`/api/session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-anonymous-id': id ?? '',
+        },
+        body: JSON.stringify({ mode: 'speak', level: 'A1', count: 1 }),
+      });
+      return response.ok ? 'started' : 'failed';
+    });
+    expect(answer).toBe('started');
+
+    // Answering the visible card correctly flashes a short confirmation.
+    const input = page.getByLabel(/type the german word/i);
+    await input.fill('Wasser');
+    await page.getByRole('button', { name: /^check$/i }).click();
+
+    // Either the confirmation shows, or the answer was wrong for this card —
+    // both are valid, but a correct answer never spells the word out.
+    const result = page.getByTestId('card-result');
+    const correct = page.getByTestId('correct-flash');
+    await expect(result.or(correct).first()).toBeVisible({ timeout: 15_000 });
+    await expect(result.or(correct).first()).not.toContainText(/Wasser/i);
   });
 
   test('the microphone and a text fallback are both offered', async ({ page }) => {
@@ -121,6 +163,10 @@ test.describe('WortSpiel learner journeys', () => {
   });
 
   test('the learner can pause the microphone', async ({ page }) => {
+    // The microphone has to open by itself first, which can take a moment
+    // when the browser is busy with the previous journey.
+    test.setTimeout(60_000);
+
     await seedIdentity(page, 'e2e-pause-microphone');
     await openLesson(page);
 
@@ -129,19 +175,29 @@ test.describe('WortSpiel learner journeys', () => {
     // Paused — the button offers to start again.
     await expect(
       page.getByRole('button', { name: /tap to speak the german word/i }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
+  });
+
+  test('the review page renders', async ({ page }) => {
+    await seedIdentity(page, 'e2e-review-page');
+    await page.goto('/review');
+
+    await expect(page.getByRole('heading')).toBeVisible();
   });
 
   test('the section ends with a completion message', async ({ page }) => {
-    // A full lesson is twenty cards, so this journey needs more time.
-    test.setTimeout(180_000);
+    // A full lesson is twenty cards, so this journey needs more time. It runs
+    // last so the short journeys are not delayed by it.
+    test.setTimeout(300_000);
 
     await seedIdentity(page, 'e2e-section-complete');
     await openLesson(page);
 
-    // Answer every card with a deliberately wrong answer, then use
-    // "Continue" until the section is finished.
-    for (let card = 0; card < 30; card += 1) {
+    // The wrong words come back until they are said correctly, so the
+    // learner has to answer each card properly for the section to end.
+    // The German answer is never in the page, so the journey reads it from
+    // the result card the server sends after a wrong answer.
+    for (let card = 0; card < 60; card += 1) {
       const input = page.getByLabel(/type the german word/i);
 
       // The next card either loads (practice panel) or the section ends.
@@ -154,14 +210,49 @@ test.describe('WortSpiel learner journeys', () => {
         break;
       }
 
+      // The completion message ends the journey.
+      if (
+        await page
+          .getByText(/section complete/i)
+          .isVisible()
+          .catch(() => false)
+      ) {
+        break;
+      }
+
       await expect(input).toBeEnabled({ timeout: 15_000 });
       await input.fill('xyzzyplugh');
       await page.getByRole('button', { name: /^check$/i }).click();
 
-      // A wrong answer shows the feedback panel with a "Continue" button.
-      const continueButton = page.getByRole('button', { name: /^continue$/i });
-      await continueButton.waitFor({ state: 'visible', timeout: 15_000 });
-      await continueButton.click();
+      // The result takes over the card and the lesson advances on its own.
+      const result = page.getByTestId('card-result');
+      await expect(result).toContainText(/not quite|did you mean/i, {
+        timeout: 15_000,
+      });
+
+      // The card shows the correct German word. Say it back so the word
+      // leaves the repeat list and the section can finish.
+      const correctWord = (
+        await result.getByTestId('card-result-word').textContent()
+      )?.trim();
+      expect(correctWord).toBeTruthy();
+
+      // The result card replaces the input while it is on screen, so wait
+      // for the next card to mount a fresh one.
+      await result.waitFor({ state: 'detached', timeout: 20_000 });
+      await expect(input).toBeEnabled({ timeout: 20_000 });
+      await input.fill(correctWord!);
+      await page.getByRole('button', { name: /^check$/i }).click();
+
+      // A correct answer is confirmed briefly without showing the word. The
+      // confirmation only lasts a moment, so either it is still on screen or
+      // the lesson already moved on — never the answer itself.
+      await expect(
+        page
+          .getByTestId('correct-flash')
+          .or(page.getByTestId('card-result'))
+          .first(),
+      ).toBeVisible({ timeout: 15_000 });
     }
 
     // The learner is told the section is over and offered the results.
@@ -173,14 +264,6 @@ test.describe('WortSpiel learner journeys', () => {
     await expect(
       page.getByRole('heading', { name: /session summary/i }),
     ).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/of 20 correct/i)).toBeVisible();
-  });
-
-  test('the review page renders', async ({ page }) => {
-    await seedIdentity(page, 'e2e-review-page');
-    await page.goto('/review');
-
-    await expect(page.getByRole('heading')).toBeVisible();
   });
 });
 

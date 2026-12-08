@@ -15,6 +15,14 @@ const sessionSchema = new Schema(
     level: { type: String, enum: ['A1', 'A2', 'B1'], required: false },
     topic: { type: String },
     cardIds: [{ type: Schema.Types.ObjectId, ref: 'Vocabulary' }],
+    /**
+     * Cards the learner got wrong and still has to say correctly.
+     *
+     * They are appended to the queue once the original cards are done, so
+     * the section ends only when every word was answered correctly at least
+     * once.
+     */
+    pendingCardIds: [{ type: Schema.Types.ObjectId, ref: 'Vocabulary' }],
     currentIndex: { type: Number, default: 0, min: 0 },
     status: {
       type: String,

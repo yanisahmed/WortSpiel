@@ -34,7 +34,21 @@ export async function GET(
       return NextResponse.json({ error: 'Session not found.' }, { status: 404 });
     }
 
-    const currentId = String(session.cardIds[session.currentIndex]);
+    // The queue holds the original cards followed by the ones that still
+    // have to be said correctly.
+    const queue = [
+      ...session.cardIds.map(String),
+      ...(session.pendingCardIds ?? []).map(String),
+    ];
+    const currentId = queue[session.currentIndex];
+
+    if (!currentId) {
+      return NextResponse.json(
+        { error: 'This lesson is already finished.' },
+        { status: 404 },
+      );
+    }
+
     const vocabulary = await getVocabularyByIds([currentId]);
     const current = vocabulary[0];
 
@@ -46,7 +60,7 @@ export async function GET(
     }
 
     return NextResponse.json({
-      card: toCardPayload(current, session.currentIndex, session.totalWords),
+      card: toCardPayload(current, session.currentIndex, queue.length),
       completed: session.status !== 'active',
     });
   } catch (error) {

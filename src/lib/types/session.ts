@@ -74,6 +74,12 @@ export type SubmitAnswerResponse = {
   completed: boolean;
   /** The next card, absent once the session is finished. */
   nextCard?: CardPayload;
+  /**
+   * How many words still have to be said correctly.
+   *
+   * The section only ends when this reaches zero.
+   */
+  remainingWrongCount: number;
 };
 
 /** Payload used to build a session summary screen. */

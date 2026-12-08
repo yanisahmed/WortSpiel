@@ -39,12 +39,18 @@ The core loop is one word at a time:
    speak. It stays open between cards — tap the microphone to pause it, and tap
    again to resume. The browser only asks for permission the first time.
 4. The transcript is validated against the accepted German answers.
-5. **Correct** → a green success state, a short chime, and the app advances
-   by itself after about a second. You never press "Next" after a right answer.
-6. **Wrong** → the correct German word, a pronunciation guide, a button to hear
-   it spoken, and an example sentence with its Bangla translation. You can
-   **Try again** or **Continue**.
-7. The last card ends with a **Section complete** message and a link to your
+5. **Correct** → a short chime and a brief green confirmation. The word itself
+   is never shown, and the app advances by itself after about 0.7 seconds. You
+   never press "Next" after a right answer.
+6. **Wrong** → the result **takes over the card**: the correct German word, a
+   pronunciation guide, a button to hear it spoken, and an example sentence with
+   its Bangla translation. There is no separate panel below the card. The
+   result stays on screen for about 2.6 seconds and the lesson moves on by
+   itself.
+7. A word you got wrong is queued to come back later. When the section's cards
+   are done, the remaining wrong words repeat until you say each one correctly —
+   only then does the section end.
+8. The last card ends with a **Section complete** message and a link to your
    results, instead of dropping you on a blank practice panel.
 
 Two learning modes ship in the MVP:
@@ -308,6 +314,13 @@ you have answered.
 than once. The session tracks which card is current, and an answer for a card
 that has already advanced is rejected with `409 stale_card`. Each card can
 therefore only ever be counted once.
+
+**Wrong words repeat until they are said correctly.** A wrong answer puts the
+card on the session's pending list (`pendingCardIds`). The lesson queue is the
+original cards followed by that pending list, so a word comes back later in the
+same section. The section only ends when the pending list is empty — a word
+that is answered correctly leaves the list and is never counted as learned
+until then.
 
 **Umlauts are never stripped.** Normalization is trim → NFC → collapse
 whitespace → strip surrounding punctuation → lowercase. "Schüler" and
