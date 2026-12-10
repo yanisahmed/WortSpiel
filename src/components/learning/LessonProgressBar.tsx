@@ -1,8 +1,7 @@
 'use client';
 
 import { motion } from 'motion/react';
-import { Progress } from '@/components/ui/progress';
-import { Badge } from '@/components/ui/badge';
+
 import type { Level } from '@/lib/types/vocabulary';
 
 /** Props for the lesson progress bar. */
@@ -15,6 +14,9 @@ export type LessonProgressBarProps = {
 
 /**
  * The progress header of the flashcard session.
+ *
+ * It sits on the navy brand bar, so the text is white and the bar itself is
+ * drawn with a translucent white.
  */
 export function LessonProgressBar({
   index,
@@ -22,22 +24,38 @@ export function LessonProgressBar({
   level,
   topic,
 }: LessonProgressBarProps) {
+  const current = Math.min(index + 1, total);
+  const percent = total === 0 ? 0 : Math.round((current / total) * 100);
+
   return (
-    <div className="w-full space-y-2">
+    <div className="w-full space-y-1.5">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
-          <Badge>{level}</Badge>
-          <span className="truncate text-xs text-muted-foreground">{topic}</span>
+          <span className="shrink-0 rounded-md bg-white/15 px-2 py-0.5 text-xs font-bold text-white">
+            {level}
+          </span>
+          <span className="truncate text-xs text-white/70">{topic}</span>
         </div>
-        <span className="shrink-0 text-sm font-bold tabular-nums">
-          {Math.min(index + 1, total)} of {total}
+        <span className="shrink-0 text-sm font-bold tabular-nums text-white">
+          {current}
+          <span className="text-white/60"> / {total}</span>
         </span>
       </div>
-      <Progress
-        value={Math.min(index + 1, total)}
-        max={total}
-        label={`Lesson progress: ${Math.min(index + 1, total)} of ${total} words`}
-      />
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={current}
+        aria-label={`Lesson progress: ${current} of ${total} words`}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-white/20"
+      >
+        <motion.div
+          className="h-full rounded-full bg-white"
+          initial={false}
+          animate={{ width: `${percent}%` }}
+          transition={{ duration: 0.35, ease: 'easeOut' }}
+        />
+      </div>
     </div>
   );
 }
@@ -72,6 +90,7 @@ export function FlashcardFace({
 
       <p
         lang="bn"
+        data-testid="card-bangla"
         className="text-bangla-word text-center text-5xl font-bold sm:text-6xl"
       >
         {bangla}

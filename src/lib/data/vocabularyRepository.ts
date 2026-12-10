@@ -145,6 +145,30 @@ export async function getTopicCount(
 }
 
 /**
+ * Count the active vocabulary items per topic for a level.
+ *
+ * The dashboard uses this to show how many words a topic holds, so a topic
+ * with too few words for a full lesson can be flagged.
+ */
+export async function getTopicCounts(
+  level: Level,
+): Promise<Record<string, number>> {
+  await connectToDatabase();
+
+  const rows = await Vocabulary.aggregate<{ _id: string; count: number }>([
+    { $match: { level, active: true } },
+    { $group: { _id: '$topic', count: { $sum: 1 } } },
+  ]);
+
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    counts[row._id] = row.count;
+  }
+
+  return counts;
+}
+
+/**
  * Insert or update every seed record.
  *
  * The upsert key is `level + topic + bangla`, which makes repeated seeding

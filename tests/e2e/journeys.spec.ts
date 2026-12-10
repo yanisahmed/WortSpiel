@@ -52,6 +52,48 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(overflow).toBe(false);
 }
 
+/**
+ * Wait until the text answer field belongs to the next card and is ready.
+ *
+ * The practice panel is replaced by the result card while an answer is being
+ * checked, and the field is disabled while the request is on its way. The
+ * field therefore has to be waited for as "enabled" and not as "visible",
+ * otherwise the journey catches the field of the previous card.
+ *
+ * Returns false when the panel does not come back — the section is over.
+ */
+async function waitForEnabledInput(page: Page): Promise<boolean> {
+  const deadline = Date.now() + 30_000;
+
+  while (Date.now() < deadline) {
+    // The field is read straight from the document. A locator would wait for
+    // the field to come back, which never happens once the section is over.
+    const isEnabled = await page.evaluate(() => {
+      const field = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Type the German word"]',
+      );
+      return field !== null && !field.disabled;
+    });
+
+    if (isEnabled) {
+      return true;
+    }
+
+    // The section is over — the practice panel will not come back.
+    const isComplete = await page
+      .getByText(/section complete/i)
+      .isVisible()
+      .catch(() => false);
+    if (isComplete) {
+      return false;
+    }
+
+    await page.waitForTimeout(250);
+  }
+
+  return false;
+}
+
 test.describe('WortSpiel learner journeys', () => {
   test('onboarding leads a new learner to the dashboard', async ({ page }) => {
     // A brand new learner has no identity yet.
@@ -215,16 +257,6 @@ test.describe('WortSpiel learner journeys', () => {
     for (let card = 0; card < 80; card += 1) {
       const input = page.getByLabel(/type the german word/i);
 
-      // The next card either loads (practice panel) or the section ends.
-      const isPracticePanel = await input
-        .waitFor({ state: 'visible', timeout: 20_000 })
-        .then(() => true)
-        .catch(() => false);
-
-      if (!isPracticePanel) {
-        break;
-      }
-
       // The completion message ends the journey.
       if (
         await page
@@ -235,32 +267,41 @@ test.describe('WortSpiel learner journeys', () => {
         break;
       }
 
-      await expect(input).toBeEnabled({ timeout: 15_000 });
+      // The practice panel is only ready when the input is enabled. The panel
+      // is replaced by the result card while an answer is being checked, so
+      // the input has to be waited for as "enabled" and not as "visible".
+      const isReady = await waitForEnabledInput(page);
+      if (!isReady) {
+        break;
+      }
 
       // Answer the word correctly when it is one the learner already knows
       // from an earlier round, otherwise answer it wrongly on purpose.
+      //
+      // The prompt is read from the card itself. The Bangla word class is
+      // used by several screens, so only the card carries the test id.
       const bangla = await page
-        .locator('.text-bangla-word')
-        .first()
+        .getByTestId('card-bangla')
         .textContent()
         .catch(() => null);
       const known = bangla ? knownWords.get(bangla.trim()) : undefined;
 
       await input.fill(known ?? 'xyzzyplugh');
-      await page.getByRole('button', { name: /^check$/i }).click();
 
       if (known) {
         // A correct answer is confirmed briefly without showing the word. The
-        // confirmation only lasts a moment, so either it is still on screen
-        // or the lesson already moved on — never the answer itself.
-        await expect(
-          page
-            .getByTestId('correct-flash')
-            .or(page.getByTestId('card-result'))
-            .first(),
-        ).toBeVisible({ timeout: 15_000 });
+        // confirmation only lasts a moment, so the wait starts together with
+        // the click — otherwise the flash can already be gone.
+        await Promise.all([
+          expect(page.getByTestId('correct-flash')).toBeVisible({
+            timeout: 15_000,
+          }),
+          page.getByRole('button', { name: /^check$/i }).click(),
+        ]);
         continue;
       }
+
+      await page.getByRole('button', { name: /^check$/i }).click();
 
       // The result takes over the card and the lesson advances on its own.
       const result = page.getByTestId('card-result');

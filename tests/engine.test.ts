@@ -126,6 +126,26 @@ describe('applyAnswerToStats', () => {
     stats = applyAnswerToStats(stats, 'a', 'correct', false);
     expect(stats.newWords).toEqual(['a']);
   });
+
+  it('does not count a silent microphone as an attempt', () => {
+    // Nothing was heard, so the learner did not answer. The attempt must not
+    // count as correct, and it must not become a mistake either.
+    const stats = applyAnswerToStats(createStats(20), 'a', 'no_speech', false);
+    expect(stats.correctCount).toBe(0);
+    expect(stats.incorrectCount).toBe(0);
+    expect(stats.accuracy).toBe(0);
+    expect(stats.mistakes).toEqual([]);
+    expect(stats.newWords).toEqual([]);
+  });
+
+  it('keeps the counts of a silent microphone attempt untouched', () => {
+    let stats = applyAnswerToStats(createStats(20), 'a', 'correct', true);
+    stats = applyAnswerToStats(stats, 'a', 'no_speech', false);
+    expect(stats.correctCount).toBe(1);
+    expect(stats.incorrectCount).toBe(0);
+    expect(stats.accuracy).toBe(1);
+    expect(stats.mistakes).toEqual([]);
+  });
 });
 
 describe('resolveLessonSize', () => {

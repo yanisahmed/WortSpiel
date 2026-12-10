@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { motion } from 'motion/react';
 import { ArrowRight, RotateCcw, Target } from 'lucide-react';
 
+import { AppShell } from '@/components/layout/AppShell';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -55,21 +56,25 @@ export function SessionSummary({ sessionId }: { sessionId: string }) {
 
   if (error) {
     return (
-      <main className="grid min-h-dvh place-items-center px-5">
-        <p role="alert" className="text-center text-sm text-destructive">
-          {error}
-        </p>
-      </main>
+      <AppShell>
+        <main className="grid min-h-[60vh] place-items-center px-5">
+          <p role="alert" className="text-center text-sm text-destructive">
+            {error}
+          </p>
+        </main>
+      </AppShell>
     );
   }
 
   if (!data) {
     return (
-      <main className="grid min-h-dvh place-items-center px-5">
-        <p className="text-center text-sm text-muted-foreground">
-          Loading your results…
-        </p>
-      </main>
+      <AppShell>
+        <main className="grid min-h-[60vh] place-items-center px-5">
+          <p className="text-center text-sm text-muted-foreground">
+            Loading your results…
+          </p>
+        </main>
+      </AppShell>
     );
   }
 
@@ -77,34 +82,35 @@ export function SessionSummary({ sessionId }: { sessionId: string }) {
   const hasMistakes = data.mistakes.length > 0;
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-5 py-8">
-      <header className="mb-6 flex items-center justify-between">
-        <div>
-          <p className="text-sm font-semibold text-accent">Lesson complete</p>
-          <h1 className="text-2xl font-extrabold tracking-tight">
-            {data.mode === 'review' ? 'Review finished' : 'Session summary'}
-          </h1>
-        </div>
-        <ThemeToggle />
-      </header>
-
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="space-y-5"
-      >
-        <Card className="flex flex-col items-center gap-4 p-8">
-          <AccuracyRing percentage={accuracyPercent} />
-          <div className="text-center">
-            <p className="text-lg font-bold">
-              {data.correctCount} of {data.totalWords} correct
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {data.level ? `${data.level} · ` : ''}
-              {data.topic ?? 'All topics'}
-            </p>
+    <AppShell>
+      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
+        <header className="mb-6 flex items-center justify-between">
+          <div>
+            <p className="text-sm font-semibold text-accent">Lesson complete</p>
+            <h1 className="text-2xl font-extrabold tracking-tight">
+              {data.mode === 'review' ? 'Review finished' : 'Session summary'}
+            </h1>
           </div>
-        </Card>
+          <ThemeToggle />
+        </header>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="space-y-5"
+        >
+          <Card className="flex flex-col items-center gap-4 p-8 shadow-lifted">
+            <AccuracyRing percentage={accuracyPercent} />
+            <div className="text-center">
+              <p className="text-lg font-bold">
+                {data.correctCount} of {data.totalWords} correct
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {data.level ? `${data.level} · ` : ''}
+                {data.topic ?? 'All topics'}
+              </p>
+            </div>
+          </Card>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatTile label="Practiced" value={data.totalWords} />
@@ -162,8 +168,9 @@ export function SessionSummary({ sessionId }: { sessionId: string }) {
             </Button>
           ) : null}
         </div>
-      </motion.div>
-    </main>
+        </motion.div>
+      </main>
+    </AppShell>
   );
 }
 
@@ -219,7 +226,7 @@ function StatTile({
   tone?: 'success' | 'warning';
 }) {
   return (
-    <Card className="p-4">
+    <Card className="p-4 shadow-soft">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p
         className={[

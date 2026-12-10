@@ -363,6 +363,64 @@ describe('database layer', () => {
     expect(storedSession?.mistakes).toHaveLength(1);
   });
 
+  it('keeps the card when the microphone heard nothing', async () => {
+    // A silent microphone is not a mistake. The card stays the current one,
+    // the counters do not move and the word does not come back later.
+    await upsertVocabulary([
+      {
+        bangla: 'পানি',
+        german: 'Wasser',
+        article: 'das',
+        alternatives: [],
+        partOfSpeech: 'noun',
+        requireArticle: true,
+        level: 'A1',
+        topic: 'Food & Drinks',
+        pronunciation: 'VA-ser',
+        exampleSentence: 'Das Wasser ist klar.',
+        exampleBangla: 'পানি পরিষ্কার।',
+      },
+    ]);
+
+    const started = await startSession({
+      anonymousId: 'anon-silent',
+      mode: 'speak',
+      level: 'A1',
+      count: 1,
+    });
+
+    const result = await submitAnswer(
+      started.sessionId,
+      'anon-silent',
+      '   ',
+      0,
+    );
+
+    expect(result.verdict).toBe('no_speech');
+    expect(result.completed).toBe(false);
+    expect(result.correctCount).toBe(0);
+    expect(result.incorrectCount).toBe(0);
+    expect(result.index).toBe(0);
+    expect(result.remainingWrongCount).toBe(0);
+
+    const storedSession = await Session.findById(started.sessionId).lean();
+    // The card did not move on.
+    expect(storedSession?.currentIndex).toBe(0);
+    expect(storedSession?.mistakes).toHaveLength(0);
+    // The word was not queued for a repeat.
+    expect(storedSession?.pendingCardIds ?? []).toHaveLength(0);
+
+    // The learner can still answer the same card afterwards.
+    const answer = await submitAnswer(
+      started.sessionId,
+      'anon-silent',
+      'das Wasser',
+      0,
+    );
+    expect(answer.verdict).toBe('correct');
+    expect(answer.correctCount).toBe(1);
+  });
+
   it('completes the session after the last card', async () => {
     await upsertVocabulary([
       {

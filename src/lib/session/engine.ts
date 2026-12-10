@@ -96,7 +96,9 @@ export function buildQueue(items: VocabularyItem[]): QueuedCard[] {
  * Update the session statistics after an answer.
  *
  * A "low confidence" answer counts as incorrect — the learner has not yet
- * demonstrated recall.
+ * demonstrated recall. A "no speech" answer is not an attempt at all: the
+ * microphone did not pick anything up, so it neither counts as correct nor as
+ * a mistake, and the word is not queued for a repeat.
  */
 export function applyAnswerToStats(
   stats: SessionStats,
@@ -104,6 +106,11 @@ export function applyAnswerToStats(
   verdict: Verdict,
   isNewWord: boolean,
 ): SessionStats {
+  // Nothing was heard, so there is nothing to count.
+  if (verdict === 'no_speech') {
+    return stats;
+  }
+
   const isCorrect = verdict === 'correct';
 
   const correctCount = stats.correctCount + (isCorrect ? 1 : 0);

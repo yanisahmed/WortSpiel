@@ -27,9 +27,11 @@ import type { SubmitAnswerResponse, Verdict } from '@/lib/types/session';
 /**
  * How long the correct answer stays on screen before the next word.
  *
- * The answer itself is never shown — only a brief confirmation.
+ * The answer itself is never shown — only a brief confirmation. The window is
+ * long enough for the confirmation to be read out by a screen reader and to
+ * be noticed by a learner who is not watching the screen closely.
  */
-export const CORRECT_FEEDBACK_MS = 700;
+export const CORRECT_FEEDBACK_MS = 1400;
 
 /**
  * How long the correct word stays on screen after a wrong answer.
@@ -183,6 +185,15 @@ export function FlashcardSession({
         return;
       }
 
+      // Nothing was heard, so there is nothing to grade. The card stays where
+      // it is and the learner can try again.
+      if (!transcript.trim()) {
+        answeredCardRef.current = false;
+        resetSpeechRef.current();
+        resumeSpeech();
+        return;
+      }
+
       answeredCardRef.current = true;
       setIsSubmitting(true);
       setError(null);
@@ -227,6 +238,16 @@ export function FlashcardSession({
           setReveal(null);
           setIsCorrect(true);
           scheduleAdvance(result, CORRECT_FEEDBACK_MS);
+        } else if (result.verdict === 'no_speech') {
+          // Nothing was heard, so nothing was answered. The card stays where
+          // it is and the learner can try again — the word is not a mistake
+          // and it does not come back later.
+          answeredCardRef.current = false;
+          setIsCorrect(false);
+          setReveal(null);
+          setError(null);
+          resetSpeechRef.current();
+          resumeSpeech();
         } else {
           // A wrong answer shows the correct word in place of the card.
           // The microphone entered `processing` when the final transcript
@@ -249,7 +270,14 @@ export function FlashcardSession({
         setIsSubmitting(false);
       }
     },
-    [card.index, isSubmitting, resyncCard, scheduleAdvance, sessionId],
+    [
+      card.index,
+      isSubmitting,
+      resyncCard,
+      resumeSpeech,
+      scheduleAdvance,
+      sessionId,
+    ],
   );
 
   // Register the current implementation for the microphone callback.
@@ -340,137 +368,153 @@ export function FlashcardSession({
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-5 py-6">
-      <header className="mb-5 flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => router.push('/dashboard')}
-          aria-label="Exit the lesson"
-        >
-          <X aria-hidden="true" />
-        </Button>
-        <div className="flex-1">
-          <LessonProgressBar
-            index={card.index}
-            total={card.total}
-            level={card.level}
-            topic={card.topic}
-          />
+    <main className="flex min-h-dvh w-full flex-col bg-background">
+      {/* The brand bar of the lesson. */}
+      <header className="bg-brand sticky top-0 z-40 shadow-soft">
+        <div className="mx-auto flex h-16 w-full max-w-3xl items-center gap-3 px-4 sm:px-6">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => router.push('/dashboard')}
+            aria-label="Exit the lesson"
+            className="text-white hover:bg-white/10 hover:text-white"
+          >
+            <X aria-hidden="true" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <LessonProgressBar
+              index={card.index}
+              total={card.total}
+              level={card.level}
+              topic={card.topic}
+            />
+          </div>
+          <ThemeToggle className="text-white hover:bg-white/10 hover:text-white" />
         </div>
-        <ThemeToggle />
       </header>
 
-      <section className="flex flex-1 flex-col gap-5">
-        <Card className="flex flex-col items-center justify-center gap-4 p-8 sm:p-10">
-          <AnimatePresence mode="wait">
-            {isSectionComplete ? (
-              <motion.div
-                key="complete"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-              >
-                <SectionComplete total={card.total} onFinish={handleFinish} />
-              </motion.div>
-            ) : reveal ? (
-              // A wrong answer takes over the card, so the learner reads the
-              // correct word instead of a small panel below it.
-              <motion.div
-                key="result"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex w-full flex-col items-center"
-              >
-                <CardResult
-                  verdict={verdict ?? 'incorrect'}
-                  reveal={reveal}
-                  wasRevealed={wasRevealed}
-                  remainingCount={remainingWrongCount}
-                />
-              </motion.div>
-            ) : isCorrect ? (
-              // The correct answer is confirmed briefly and never spelled out.
-              <motion.div
-                key="correct"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex w-full flex-col items-center"
-              >
-                <CorrectFlash total={card.total - card.index - 1} />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="practice"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex w-full flex-col items-center gap-4"
-              >
-                <FlashcardFace
-                  bangla={card.bangla}
-                  category={card.topic}
-                  articleHint={card.articleHint}
-                  showArticleHint={showArticleHint}
-                />
-
-                <p
-                  lang="bn"
-                  className="text-bangla-word text-base text-muted-foreground"
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
+        <section className="flex flex-1 flex-col gap-5">
+          <Card className="flex flex-col items-center justify-center gap-4 border-border/60 p-8 shadow-lifted sm:p-12">
+            <AnimatePresence mode="wait">
+              {isSectionComplete ? (
+                <motion.div
+                  key="complete"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
                 >
-                  জার্মান শব্দটি বলুন
-                </p>
+                  <SectionComplete total={card.total} onFinish={handleFinish} />
+                </motion.div>
+              ) : reveal ? (
+                // A wrong answer takes over the card, so the learner reads the
+                // correct word instead of a small panel below it.
+                <motion.div
+                  key="result"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex w-full flex-col items-center"
+                >
+                  <CardResult
+                    verdict={verdict ?? 'incorrect'}
+                    reveal={reveal}
+                    wasRevealed={wasRevealed}
+                    remainingCount={remainingWrongCount}
+                  />
+                </motion.div>
+              ) : isCorrect ? (
+                // The correct answer is confirmed briefly and never spelled out.
+                <motion.div
+                  key="correct"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex w-full flex-col items-center"
+                >
+                  <CorrectFlash total={card.total - card.index - 1} />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="practice"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex w-full flex-col items-center gap-4"
+                >
+                  <FlashcardFace
+                    bangla={card.bangla}
+                    category={card.topic}
+                    articleHint={card.articleHint}
+                    showArticleHint={showArticleHint}
+                  />
+
+                  <p
+                    lang="bn"
+                    className="text-bangla-word text-base text-muted-foreground"
+                  >
+                    জার্মান শব্দটি বলুন
+                  </p>
+
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowArticleHint((current) => !current)}
+                    aria-pressed={showArticleHint}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <Lightbulb aria-hidden="true" />
+                    {showArticleHint ? 'Hide hint' : 'Show article hint'}
+                  </Button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </Card>
+
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          ) : null}
+
+          {!reveal && !isCorrect && !isSectionComplete ? (
+            <div className="flex flex-col items-center gap-4">
+              <MicrophoneButton
+                status={speech.status}
+                onClick={handleToggleMicrophone}
+                interimTranscript={speech.interimTranscript}
+                disabled={isSubmitting}
+                isHolding={speech.isContinuous}
+              />
+
+              <MicStatus status={speech.status} isHolding={speech.isContinuous} />
+
+              <Card className="w-full p-4 shadow-soft">
+                <TextAnswerInput
+                  onSubmit={(answer) => void submitAnswer(answer)}
+                  disabled={isSubmitting}
+                  isPrimary={speech.prefersTextInput}
+                />
 
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setShowArticleHint((current) => !current)}
-                  aria-pressed={showArticleHint}
+                  onClick={handleReveal}
+                  className="mt-3 w-full text-muted-foreground hover:text-foreground"
                 >
-                  <Lightbulb aria-hidden="true" />
-                  {showArticleHint ? 'Hide hint' : 'Show article hint'}
+                  <Eye aria-hidden="true" />
+                  Show the answer
                 </Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </Card>
-
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          >
-            {error}
-          </p>
-        ) : null}
-
-        {!reveal && !isCorrect && !isSectionComplete ? (
-          <div className="flex flex-col items-center gap-4">
-            <MicrophoneButton
-              status={speech.status}
-              onClick={handleToggleMicrophone}
-              interimTranscript={speech.interimTranscript}
-              disabled={isSubmitting}
-              isHolding={speech.isContinuous}
-            />
-
-            <MicStatus status={speech.status} isHolding={speech.isContinuous} />
-
-            <TextAnswerInput
-              onSubmit={(answer) => void submitAnswer(answer)}
-              disabled={isSubmitting}
-              isPrimary={speech.prefersTextInput}
-            />
-
-            <Button variant="ghost" size="sm" onClick={handleReveal}>
-              <Eye aria-hidden="true" />
-              Show the answer
-            </Button>
-          </div>
-        ) : null}
-      </section>
+              </Card>
+            </div>
+          ) : null}
+        </section>
+      </div>
     </main>
   );
+
+
 }

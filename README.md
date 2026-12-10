@@ -40,7 +40,7 @@ The core loop is one word at a time:
    again to resume. The browser only asks for permission the first time.
 4. The transcript is validated against the accepted German answers.
 5. **Correct** → a short chime and a brief green confirmation. The word itself
-   is never shown, and the app advances by itself after about 0.7 seconds. You
+   is never shown, and the app advances by itself after about 1.4 seconds. You
    never press "Next" after a right answer.
 6. **Wrong** → the result **takes over the card**: the correct German word, a
    pronunciation guide, a button to hear it spoken, and an example sentence with
@@ -50,17 +50,36 @@ The core loop is one word at a time:
 7. A word you got wrong is queued to come back later. When the section's cards
    are done, the remaining wrong words repeat until you say each one correctly —
    only then does the section end.
-8. The last card ends with a **Section complete** message and a link to your
+8. **Nothing was heard** → the card stays where it is and the microphone starts
+   again. A silent microphone is not a mistake: the word is not queued, it is
+   not counted in the accuracy and it does not come back later.
+9. The last card ends with a **Section complete** message and a link to your
    results, instead of dropping you on a blank practice panel.
 
 Two learning modes ship in the MVP:
 
 - **Speak German** — a fresh lesson drawn from the level and topic you pick.
 - **Review Mistakes** — re-practice the words you got wrong until you recall
-  them. A word leaves the list as soon as you say it correctly.
+  them. A word leaves the list as soon as you say it correctly. The standalone
+  **Review** page lists every word you still owe the app, across all lessons.
 
 Text practice is always available, so the app is fully usable when speech
 recognition is unavailable or the microphone is blocked.
+
+### The visual system
+
+The app uses a single indigo-on-navy palette. The brand colour lives in the
+design tokens of `src/app/globals.css`, and every screen reads from the same
+tokens, so the theme toggle switches light and dark without any screen-specific
+work. `AppShell` and `AppHeader` wrap every page, which keeps the navigation,
+the theme toggle and the footer in the same place on every screen.
+
+The dashboard is built around three parts: a hero that greets the learner and
+shows the next action, a row of stat tiles, and a lesson card with the level
+pills and the topic chips. Every topic chip shows how many words it holds, so
+a learner can see at a glance whether a topic is worth picking. The word count
+follows the chosen topic — a topic with fewer words than a full lesson simply
+offers fewer words.
 
 ---
 
@@ -194,6 +213,17 @@ deployed instance with `E2E_BASE_URL` to skip starting a local server:
 E2E_BASE_URL=https://wortspiel-black.vercel.app npm run test:e2e
 ```
 
+The browser journeys talk to the same database the dev server uses. A local
+MongoDB is much faster than a remote cluster — every answer request would
+otherwise wait for a round trip across the internet:
+
+```bash
+# .env.local
+MONGODB_URI=mongodb://127.0.0.1:27017/wortspiel
+```
+
+Seed that database once with `npm run seed` before the first run.
+
 ---
 
 ## Project structure
@@ -214,8 +244,11 @@ src/
       session/[id]/summary/route.ts
       session/[id]/mistakes/route.ts
       progress/route.ts            # GET dashboard statistics
+      review/route.ts              # GET the words the learner still owes
+      vocabulary/counts/route.ts   # GET the word count per topic
   components/
     ui/                            # shadcn/ui primitives
+    layout/                        # app shell, header, footer
     learning/                      # the learning screens
   lib/
     validation/                    # pure German answer validator

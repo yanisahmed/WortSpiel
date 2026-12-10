@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
+    --background: 220 33% 97%;
     --foreground: 222 47% 11%;
 
     --card: 0 0% 100%;
@@ -13,32 +13,38 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 221 83% 53%;
-    --primary-foreground: 210 40% 98%;
+    /* Deep indigo is the brand colour of the interface. */
+    --primary: 243 75% 59%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 40% 94%;
+    --secondary: 226 40% 95%;
     --secondary-foreground: 222 47% 11%;
 
-    --muted: 210 40% 94%;
-    --muted-foreground: 215 16% 42%;
+    --muted: 226 40% 95%;
+    --muted-foreground: 220 14% 44%;
 
-    --accent: 166 76% 40%;
-    --accent-foreground: 210 40% 98%;
+    /* Teal marks the learner's own progress and calls to action. */
+    --accent: 172 66% 39%;
+    --accent-foreground: 0 0% 100%;
 
     --success: 142 71% 38%;
-    --success-foreground: 210 40% 98%;
+    --success-foreground: 0 0% 100%;
 
     --warning: 32 95% 44%;
-    --warning-foreground: 210 40% 98%;
+    --warning-foreground: 0 0% 100%;
 
     --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 214 32% 88%;
-    --input: 214 32% 88%;
-    --ring: 221 83% 53%;
+    --border: 225 32% 89%;
+    --input: 225 32% 89%;
+    --ring: 243 75% 59%;
 
-    --radius: 0.9rem;
+    /* The navy used for the brand mark and the top navigation. */
+    --brand: 234 62% 22%;
+    --brand-foreground: 0 0% 100%;
+
+    --radius: 1rem;
   }
 
   .dark {
@@ -51,16 +57,16 @@
     --popover: 222 40% 12%;
     --popover-foreground: 210 40% 96%;
 
-    --primary: 213 94% 68%;
+    --primary: 234 89% 74%;
     --primary-foreground: 222 47% 11%;
 
-    --secondary: 217 33% 18%;
+    --secondary: 220 33% 18%;
     --secondary-foreground: 210 40% 96%;
 
-    --muted: 217 33% 18%;
-    --muted-foreground: 215 20% 65%;
+    --muted: 220 33% 18%;
+    --muted-foreground: 218 18% 70%;
 
-    --accent: 166 76% 45%;
+    --accent: 172 66% 50%;
     --accent-foreground: 222 47% 11%;
 
     --success: 142 69% 45%;
@@ -74,7 +80,10 @@
 
     --border: 217 33% 22%;
     --input: 217 33% 22%;
-    --ring: 213 94% 68%;
+    --ring: 234 89% 74%;
+
+    --brand: 234 55% 14%;
+    --brand-foreground: 0 0% 100%;
   }
 
   * {
@@ -109,6 +118,48 @@
   .text-german-word {
     font-family: var(--font-sans), system-ui, sans-serif;
     letter-spacing: -0.01em;
+  }
+
+  /**
+   * The navy brand panel.
+   *
+   * Used by the top navigation and the dashboard hero so the learner always
+   * sees the same brand surface at the top of a page.
+   */
+  .bg-brand {
+    background-color: hsl(var(--brand));
+    color: hsl(var(--brand-foreground));
+  }
+
+  .bg-brand-gradient {
+    background-image: linear-gradient(
+      135deg,
+      hsl(234 62% 22%) 0%,
+      hsl(243 75% 45%) 100%
+    );
+    color: hsl(var(--brand-foreground));
+  }
+
+  /**
+   * The soft card shadow of the design.
+   *
+   * Kept subtle so the elevated surfaces read clearly without looking heavy.
+   */
+  .shadow-soft {
+    box-shadow:
+      0 1px 2px 0 hsl(222 47% 11% / 0.04),
+      0 4px 16px -2px hsl(222 47% 11% / 0.08);
+  }
+
+  .shadow-lifted {
+    box-shadow:
+      0 2px 4px 0 hsl(222 47% 11% / 0.05),
+      0 12px 28px -4px hsl(222 47% 11% / 0.14);
+  }
+
+  /** The hairline that separates the header from the page. */
+  .border-brand-soft {
+    border-color: hsl(var(--brand) / 0.12);
   }
 }
 

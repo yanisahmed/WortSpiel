@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { motion } from 'motion/react';
 import { ArrowRight, Mic, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
 
-import { ThemeToggle } from '@/components/theme-toggle';
+import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
 import { getAnonymousId } from '@/lib/client/sessionId';
 
@@ -24,25 +24,16 @@ export function WelcomeScreen() {
   }, []);
 
   return (
-    <main className="flex min-h-dvh flex-col bg-background">
-      <header className="flex items-center justify-between p-4">
-        <span className="flex items-center gap-2 text-sm font-bold tracking-tight">
-          <span className="grid size-8 place-items-center rounded-xl bg-primary text-primary-foreground">
-            <Sparkles className="size-4" aria-hidden="true" />
-          </span>
-          WortSpiel
-        </span>
-        <ThemeToggle />
-      </header>
-
-      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 px-5 py-10">
+    <AppShell>
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-10 px-4 py-12 sm:px-6 sm:py-16">
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
-          className="space-y-4"
+          className="max-w-2xl space-y-5"
         >
-          <p className="text-sm font-semibold uppercase tracking-widest text-accent">
+          <p className="inline-flex items-center gap-2 rounded-full bg-accent/10 px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-accent">
+            <Sparkles className="size-3.5" aria-hidden="true" />
             জার্মান শিখুন — বলে শিখুন
           </p>
           <h1 className="text-balance text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">
@@ -59,7 +50,7 @@ export function WelcomeScreen() {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.1 }}
-          className="grid gap-3 sm:grid-cols-3"
+          className="grid gap-4 sm:grid-cols-3"
         >
           <FeatureCard
             icon={<Mic className="size-5" aria-hidden="true" />}
@@ -82,7 +73,7 @@ export function WelcomeScreen() {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.2 }}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center"
+          className="flex flex-col gap-4 sm:flex-row sm:items-center"
         >
           <Button asChild size="lg" className="w-full sm:w-auto">
             <Link href="/dashboard">
@@ -95,8 +86,8 @@ export function WelcomeScreen() {
             pause. Text practice is always available as an alternative.
           </p>
         </motion.div>
-      </div>
-    </main>
+      </main>
+    </AppShell>
   );
 }
 
@@ -111,7 +102,7 @@ function FeatureCard({
   body: string;
 }) {
   return (
-    <li className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+    <li className="rounded-2xl border border-border bg-card p-5 shadow-soft">
       <span className="mb-3 grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         {icon}
       </span>

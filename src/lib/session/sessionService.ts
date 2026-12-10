@@ -192,6 +192,34 @@ export async function submitAnswer(
 
   const grade = gradeAnswer(transcript, current, alternatives);
 
+  /**
+   * Nothing was heard, so nothing was answered.
+   *
+   * The card stays the current one and none of the counters move. The learner
+   * can simply try again — a silent microphone is not a mistake and the word
+   * does not come back later.
+   */
+  if (grade.verdict === 'no_speech') {
+    const solvedSlots = new Set(
+      (session.pendingSolvedSlots ?? []).map(Number),
+    );
+
+    return {
+      verdict: grade.verdict,
+      reveal: toAnswerReveal(current),
+      correctCount: session.correctCount,
+      incorrectCount: session.incorrectCount,
+      accuracy: session.accuracy,
+      index: session.currentIndex,
+      total: cardQueue.length,
+      completed: false,
+      nextCard: undefined,
+      remainingWrongCount: (session.pendingCardIds ?? []).filter(
+        (id, slot) => Boolean(id) && !solvedSlots.has(slot),
+      ).length,
+    };
+  }
+
   const existingProgress = await getProgressRows(anonymousId);
   const isNewWord = !existingProgress.some(
     (row) => String(row.vocabularyId) === current.id,
