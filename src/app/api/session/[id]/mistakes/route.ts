@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
+import { readOwner, missingIdentityResponse } from '@/lib/auth/routeHelpers';
 import { getSession } from '@/lib/session/sessionService';
 
 export const runtime = 'nodejs';
@@ -12,19 +12,16 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const anonymousId = request.headers.get(ANONYMOUS_ID_HEADER);
+  const owner = await readOwner(request);
 
-  if (!anonymousId) {
-    return NextResponse.json(
-      { error: 'Missing anonymous session id.' },
-      { status: 400 },
-    );
+  if (!owner) {
+    return missingIdentityResponse();
   }
 
   const { id } = await context.params;
 
   try {
-    const session = await getSession(id, anonymousId);
+    const session = await getSession(id, owner);
     if (!session) {
       return NextResponse.json({ error: 'Session not found.' }, { status: 404 });
     }

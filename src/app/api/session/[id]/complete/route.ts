@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
+import { readOwner, missingIdentityResponse } from '@/lib/auth/routeHelpers';
 import { completeSession } from '@/lib/session/sessionService';
 
 export const runtime = 'nodejs';
@@ -12,19 +12,16 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const anonymousId = request.headers.get(ANONYMOUS_ID_HEADER);
+  const owner = await readOwner(request);
 
-  if (!anonymousId) {
-    return NextResponse.json(
-      { error: 'Missing anonymous session id.' },
-      { status: 400 },
-    );
+  if (!owner) {
+    return missingIdentityResponse();
   }
 
   const { id } = await context.params;
 
   try {
-    await completeSession(id, anonymousId);
+    await completeSession(id, owner);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('Failed to complete session:', error);

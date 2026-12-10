@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
+import { readOwner, missingIdentityResponse } from '@/lib/auth/routeHelpers';
 import { connectToDatabase } from '@/lib/db/connect';
 import { getProgressRows } from '@/lib/progress/recorder';
 import { getVocabularyByIds } from '@/lib/data/vocabularyRepository';
@@ -19,13 +19,10 @@ const querySchema = z.object({
  * words the learner has not yet answered correctly.
  */
 export async function GET(request: Request) {
-  const anonymousId = request.headers.get(ANONYMOUS_ID_HEADER);
+  const owner = await readOwner(request);
 
-  if (!anonymousId) {
-    return NextResponse.json(
-      { error: 'Missing anonymous session id.' },
-      { status: 400 },
-    );
+  if (!owner) {
+    return missingIdentityResponse();
   }
 
   const url = new URL(request.url);
@@ -43,10 +40,10 @@ export async function GET(request: Request) {
 
     if (parsed.data.session) {
       const { getSession } = await import('@/lib/session/sessionService');
-      const session = await getSession(parsed.data.session, anonymousId);
+      const session = await getSession(parsed.data.session, owner);
       vocabularyIds = (session?.mistakes ?? []).map((mistake) => String(mistake));
     } else {
-      const rows = await getProgressRows(anonymousId);
+      const rows = await getProgressRows(owner);
       // Every word the learner got wrong at least once and did not answer
       // correctly afterwards is still waiting to be reviewed.
       vocabularyIds = rows

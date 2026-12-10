@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
+import { readOwner, missingIdentityResponse } from '@/lib/auth/routeHelpers';
 import { startSession } from '@/lib/session/sessionService';
 
 export const runtime = 'nodejs';
@@ -18,13 +18,10 @@ const createSessionSchema = z.object({
  * Create a practice session and return the first flashcard.
  */
 export async function POST(request: Request) {
-  const anonymousId = request.headers.get(ANONYMOUS_ID_HEADER);
+  const owner = await readOwner(request);
 
-  if (!anonymousId) {
-    return NextResponse.json(
-      { error: 'Missing anonymous session id.' },
-      { status: 400 },
-    );
+  if (!owner) {
+    return missingIdentityResponse();
   }
 
   let body: unknown;
@@ -44,7 +41,7 @@ export async function POST(request: Request) {
 
   try {
     const session = await startSession({
-      anonymousId,
+      owner,
       mode: parsed.data.mode,
       level: parsed.data.level,
       topic: parsed.data.topic,

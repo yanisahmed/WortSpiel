@@ -6,17 +6,27 @@ import type { Verdict } from '@/lib/types/session';
 
 import { computeNextReviewAt, resolveMasteryStatus } from './mastery';
 
-/** Input for recording one learner attempt. */
+/**
+ * Input for recording one attempt.
+ */
 export type RecordAttemptInput = {
-  anonymousId: string;
+  /**
+   * The learner the attempt belongs to.
+   *
+   * A signed-in learner is keyed by their user id, an anonymous one by the
+   * anonymous id.
+   */
+  owner: { field: 'userId' | 'anonymousId'; value: string };
   vocabularyId: string;
   sessionId?: string;
   verdict: Verdict;
-  /** Whether this is the learner's first encounter with the word. */
+  /** Whether the learner's first encounter with the word. */
   isNewWord?: boolean;
 };
 
-/** The progress state after recording an attempt. */
+/**
+ * The progress state after recording an attempt.
+ */
 export type RecordAttemptResult = {
   attempts: number;
   correctAttempts: number;
@@ -26,10 +36,20 @@ export type RecordAttemptResult = {
 };
 
 /**
+ * The filter that selects the rows of one learner.
+ */
+function ownerFilter(owner: {
+  field: 'userId' | 'anonymousId';
+  value: string;
+}): Record<string, unknown> {
+  return { [owner.field]: owner.value };
+}
+
+/**
  * Record one attempt against a vocabulary item.
  *
- * The row is keyed by `(anonymousId, vocabularyId)`, so repeated attempts
- * accumulate rather than overwrite.
+ * The row is keyed by the owner and the word, so repeated attempts accumulate
+ * rather than overwrite.
  */
 export async function recordAttempt(
   input: RecordAttemptInput,
@@ -37,7 +57,7 @@ export async function recordAttempt(
   await connectToDatabase();
 
   const existing = await Progress.findOne({
-    anonymousId: input.anonymousId,
+    ...ownerFilter(input.owner),
     vocabularyId: input.vocabularyId,
   }).lean();
 
@@ -69,7 +89,10 @@ export async function recordAttempt(
   );
 
   await Progress.updateOne(
-    { anonymousId: input.anonymousId, vocabularyId: input.vocabularyId },
+    {
+      ...ownerFilter(input.owner),
+      vocabularyId: input.vocabularyId,
+    },
     {
       $set: {
         attempts,
@@ -80,7 +103,10 @@ export async function recordAttempt(
         masteryStatus,
         ...(input.sessionId ? { lastSessionId: input.sessionId } : {}),
       },
-      $setOnInsert: { anonymousId: input.anonymousId, vocabularyId: input.vocabularyId },
+      $setOnInsert: {
+        ...ownerFilter(input.owner),
+        vocabularyId: input.vocabularyId,
+      },
     },
     { upsert: true },
   );
@@ -101,12 +127,12 @@ const REVIEW_INTERVALS_MAX = 3;
  * Fetch the progress rows for a learner, optionally filtered by mastery.
  */
 export async function getProgressRows(
-  anonymousId: string,
+  owner: { field: 'userId' | 'anonymousId'; value: string },
   masteryStatus?: string,
 ) {
   await connectToDatabase();
 
-  const filter: Record<string, unknown> = { anonymousId };
+  const filter: Record<string, unknown> = ownerFilter(owner);
   if (masteryStatus) {
     filter.masteryStatus = masteryStatus;
   }

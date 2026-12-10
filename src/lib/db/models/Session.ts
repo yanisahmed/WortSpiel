@@ -10,7 +10,20 @@ import mongoose, { Schema, type InferSchemaType, type Model } from 'mongoose';
  */
 const sessionSchema = new Schema(
   {
-    anonymousId: { type: String, required: true, index: true },
+    /**
+     * The anonymous learner the session belongs to.
+     *
+     * It is optional because a signed-in learner owns the session by their
+     * user id instead. Exactly one of the two owners is set on every session.
+     */
+    anonymousId: { type: String, required: false, index: true },
+    /**
+     * The registered learner the session belongs to.
+     *
+     * A signed-in learner owns the session by their user id; an anonymous
+     * learner owns it by the anonymous id. Exactly one of the two is set.
+     */
+    userId: { type: String, required: false, index: true },
     mode: { type: String, enum: ['speak', 'review'], default: 'speak' },
     level: { type: String, enum: ['A1', 'A2', 'B1'], required: false },
     topic: { type: String },
@@ -51,6 +64,20 @@ const sessionSchema = new Schema(
 );
 
 sessionSchema.index({ anonymousId: 1, status: 1, createdAt: -1 });
+sessionSchema.index({ userId: 1, status: 1, createdAt: -1 });
+
+/**
+ * A session always belongs to somebody.
+ *
+ * Exactly one owner is required so a session can never become unreachable.
+ */
+sessionSchema.pre('validate', function ensureOneOwner(next) {
+  if (!this.anonymousId && !this.userId) {
+    next(new Error('A session needs either an anonymous id or a user id.'));
+    return;
+  }
+  next();
+});
 
 export type SessionDocument = InferSchemaType<typeof sessionSchema>;
 

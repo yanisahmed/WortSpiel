@@ -28,6 +28,21 @@ async function main() {
     },
     { name: 'welcome', path: '/', size: { width: 1440, height: 1000 } },
     {
+      name: 'login',
+      path: '/login',
+      size: { width: 1440, height: 1000 },
+    },
+    {
+      name: 'login-mobile',
+      path: '/login',
+      size: { width: 375, height: 900 },
+    },
+    {
+      name: 'signup',
+      path: '/signup',
+      size: { width: 1440, height: 1000 },
+    },
+    {
       name: 'review',
       path: '/review',
       size: { width: 1440, height: 900 },

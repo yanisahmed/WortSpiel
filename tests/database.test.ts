@@ -22,7 +22,7 @@ import {
  */
 describe('database layer', () => {
   beforeAll(async () => {
-    await startDatabase();
+    await startDatabase('wortspiel_test_database');
   });
 
   afterAll(async () => {
@@ -109,12 +109,12 @@ describe('database layer', () => {
     });
 
     await recordAttempt({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       vocabularyId: String(vocabulary._id),
       verdict: 'correct',
     });
     const result = await recordAttempt({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       vocabularyId: String(vocabulary._id),
       verdict: 'incorrect',
     });
@@ -136,7 +136,7 @@ describe('database layer', () => {
     });
 
     const result = await recordAttempt({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       vocabularyId: String(vocabulary._id),
       verdict: 'correct',
     });
@@ -156,12 +156,12 @@ describe('database layer', () => {
     });
 
     await recordAttempt({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       vocabularyId: String(vocabulary._id),
       verdict: 'correct',
     });
     await recordAttempt({
-      anonymousId: 'anon-2',
+      owner: { field: 'anonymousId', value: 'anon-2' },
       vocabularyId: String(vocabulary._id),
       verdict: 'incorrect',
     });
@@ -188,7 +188,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       mode: 'speak',
       level: 'A1',
       count: 5,
@@ -230,7 +230,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       mode: 'speak',
       level: 'A1',
       count: 5,
@@ -243,7 +243,7 @@ describe('database layer', () => {
 
     const result = await submitAnswer(
       started.sessionId,
-      'anon-1',
+      { field: 'anonymousId', value: 'anon-1' },
       expectedAnswer,
       0,
     );
@@ -285,7 +285,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       mode: 'speak',
       level: 'A1',
       count: 5,
@@ -296,7 +296,7 @@ describe('database layer', () => {
 
     await submitAnswer(
       started.sessionId,
-      'anon-1',
+      { field: 'anonymousId', value: 'anon-1' },
       `${first[0]!.article} ${first[0]!.german}`,
       0,
     );
@@ -305,7 +305,7 @@ describe('database layer', () => {
     await expect(
       submitAnswer(
         started.sessionId,
-        'anon-1',
+        { field: 'anonymousId', value: 'anon-1' },
         `${first[0]!.article} ${first[0]!.german}`,
         0,
       ),
@@ -343,7 +343,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       mode: 'speak',
       level: 'A1',
       count: 5,
@@ -351,7 +351,7 @@ describe('database layer', () => {
 
     const result = await submitAnswer(
       started.sessionId,
-      'anon-1',
+      { field: 'anonymousId', value: 'anon-1' },
       'Banane',
       0,
     );
@@ -383,7 +383,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-silent',
+      owner: { field: 'anonymousId', value: 'anon-silent' },
       mode: 'speak',
       level: 'A1',
       count: 1,
@@ -391,7 +391,7 @@ describe('database layer', () => {
 
     const result = await submitAnswer(
       started.sessionId,
-      'anon-silent',
+      { field: 'anonymousId', value: 'anon-silent' },
       '   ',
       0,
     );
@@ -413,7 +413,7 @@ describe('database layer', () => {
     // The learner can still answer the same card afterwards.
     const answer = await submitAnswer(
       started.sessionId,
-      'anon-silent',
+      { field: 'anonymousId', value: 'anon-silent' },
       'das Wasser',
       0,
     );
@@ -439,7 +439,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       mode: 'speak',
       level: 'A1',
       count: 5,
@@ -450,7 +450,7 @@ describe('database layer', () => {
 
     const result = await submitAnswer(
       started.sessionId,
-      'anon-1',
+      { field: 'anonymousId', value: 'anon-1' },
       `${first[0]!.article} ${first[0]!.german}`,
       0,
     );
@@ -480,14 +480,14 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       mode: 'speak',
       level: 'A1',
       count: 5,
     });
 
     await expect(
-      submitAnswer(started.sessionId, 'anon-2', 'das Wasser', 0),
+      submitAnswer(started.sessionId, { field: 'anonymousId', value: 'anon-2' }, 'das Wasser', 0),
     ).rejects.toThrow('SESSION_NOT_FOUND');
   });
 
@@ -506,7 +506,7 @@ describe('database layer', () => {
     });
 
     const started = await startSession({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       mode: 'speak',
       level: 'A1',
       count: 5,
@@ -519,7 +519,7 @@ describe('database layer', () => {
     // A wrong answer puts the word on the repeat list.
     const wrong = await submitAnswer(
       started.sessionId,
-      'anon-1',
+      { field: 'anonymousId', value: 'anon-1' },
       'Banane',
       0,
     );
@@ -533,7 +533,7 @@ describe('database layer', () => {
     // Answering it correctly takes it off the repeat list and ends the lesson.
     const correct = await submitAnswer(
       started.sessionId,
-      'anon-1',
+      { field: 'anonymousId', value: 'anon-1' },
       correctAnswer,
       1,
     );
@@ -563,7 +563,7 @@ describe('database layer', () => {
     });
 
     const started = await startSession({
-      anonymousId: 'anon-1',
+      owner: { field: 'anonymousId', value: 'anon-1' },
       mode: 'speak',
       level: 'A1',
       count: 5,
@@ -573,10 +573,10 @@ describe('database layer', () => {
     const first = await getVocabularyByIds([String(session?.cardIds[0])]);
 
     // Wrong twice in a row — the word is only queued once.
-    await submitAnswer(started.sessionId, 'anon-1', 'Banane', 0);
+    await submitAnswer(started.sessionId, { field: 'anonymousId', value: 'anon-1' }, 'Banane', 0);
     const second = await submitAnswer(
       started.sessionId,
-      'anon-1',
+      { field: 'anonymousId', value: 'anon-1' },
       'Apfel',
       1,
     );
@@ -633,7 +633,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-multi',
+      owner: { field: 'anonymousId', value: 'anon-multi' },
       mode: 'speak',
       level: 'A1',
       topic: 'Food & Drinks',
@@ -648,7 +648,7 @@ describe('database layer', () => {
     for (let index = 0; index < 3; index += 1) {
       const result = await submitAnswer(
         started.sessionId,
-        'anon-multi',
+        { field: 'anonymousId', value: 'anon-multi' },
         'Banane',
         index,
       );
@@ -670,7 +670,7 @@ describe('database layer', () => {
 
       const result = await submitAnswer(
         started.sessionId,
-        'anon-multi',
+        { field: 'anonymousId', value: 'anon-multi' },
         word,
         cardIndex,
       );
@@ -725,7 +725,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-mixed',
+      owner: { field: 'anonymousId', value: 'anon-mixed' },
       mode: 'speak',
       level: 'A1',
       topic: 'Food & Drinks',
@@ -738,7 +738,7 @@ describe('database layer', () => {
     // The first word is answered wrongly.
     const wrong = await submitAnswer(
       started.sessionId,
-      'anon-mixed',
+      { field: 'anonymousId', value: 'anon-mixed' },
       'Banane',
       0,
     );
@@ -751,7 +751,7 @@ describe('database layer', () => {
     const secondWord = `${second[0]!.article} ${second[0]!.german}`;
     const correct = await submitAnswer(
       started.sessionId,
-      'anon-mixed',
+      { field: 'anonymousId', value: 'anon-mixed' },
       secondWord,
       1,
     );
@@ -765,7 +765,7 @@ describe('database layer', () => {
     const firstWord = `${first[0]!.article} ${first[0]!.german}`;
     const last = await submitAnswer(
       started.sessionId,
-      'anon-mixed',
+      { field: 'anonymousId', value: 'anon-mixed' },
       firstWord,
       correct.nextCard!.index,
     );
@@ -814,7 +814,7 @@ describe('database layer', () => {
     ]);
 
     const started = await startSession({
-      anonymousId: 'anon-wrap',
+      owner: { field: 'anonymousId', value: 'anon-wrap' },
       mode: 'speak',
       level: 'A1',
       topic: 'Food & Drinks',
@@ -825,13 +825,13 @@ describe('database layer', () => {
     const ids = session!.cardIds.map(String);
 
     // Both words are answered wrongly, so both are waiting to come back.
-    const first = await submitAnswer(started.sessionId, 'anon-wrap', 'Banane', 0);
+    const first = await submitAnswer(started.sessionId, { field: 'anonymousId', value: 'anon-wrap' }, 'Banane', 0);
     expect(first.remainingWrongCount).toBe(1);
     expect(first.completed).toBe(false);
 
     const second = await submitAnswer(
       started.sessionId,
-      'anon-wrap',
+      { field: 'anonymousId', value: 'anon-wrap' },
       'Apfel',
       1,
     );
@@ -843,7 +843,7 @@ describe('database layer', () => {
     const firstWord = await getVocabularyByIds([ids[0]!]);
     const correct = await submitAnswer(
       started.sessionId,
-      'anon-wrap',
+      { field: 'anonymousId', value: 'anon-wrap' },
       `${firstWord[0]!.article} ${firstWord[0]!.german}`,
       2,
     );
@@ -857,7 +857,7 @@ describe('database layer', () => {
     const secondWord = await getVocabularyByIds([ids[1]!]);
     const last = await submitAnswer(
       started.sessionId,
-      'anon-wrap',
+      { field: 'anonymousId', value: 'anon-wrap' },
       `${secondWord[0]!.article} ${secondWord[0]!.german}`,
       correct.nextCard!.index,
     );

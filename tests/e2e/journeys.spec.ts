@@ -195,6 +195,149 @@ async function readRevealedWord(page: Page): Promise<string> {
 }
 
 test.describe('WortSpiel learner journeys', () => {
+  test('a learner can create an account and lands on the dashboard', async ({
+    page,
+  }) => {
+    const email = `e2e-signup-${Date.now()}@example.com`;
+
+    await page.goto('/signup');
+
+    await expect(
+      page.getByRole('heading', { name: /create your account/i }),
+    ).toBeVisible();
+
+    await page.getByLabel(/full name/i).fill('E2E Learner');
+    await page.getByLabel(/email address/i).fill(email);
+    await page.getByLabel(/^password/i).fill('correct horse 9');
+
+    await page.getByRole('button', { name: /create account/i }).click();
+
+    await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+    await expect(
+      page.getByRole('heading', { name: /কী শিখবেন আজ\?/ }),
+    ).toBeVisible();
+  });
+
+  test('a learner can log in again and reaches the dashboard', async ({
+    page,
+  }) => {
+    const email = `e2e-login-${Date.now()}@example.com`;
+
+    // The account is created through the API, the way the sign-up form does.
+    await page.request.post('/api/auth/signup', {
+      data: { email, password: 'correct horse 9', name: 'E2E Learner' },
+    });
+
+    // The request above signed the learner in, so the sign-in screen would
+    // send them straight to the dashboard. Sign out to test the form.
+    await page.request.post('/api/auth/logout');
+
+    await page.goto('/login');
+
+    await expect(
+      page.getByRole('heading', { name: /welcome back/i }),
+    ).toBeVisible();
+
+    await page.getByLabel(/email address/i).fill(email);
+    await page.getByLabel(/^password/i).fill('correct horse 9');
+
+    await page.getByRole('button', { name: /^log in$/i }).click();
+
+    await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+    await expect(
+      page.getByRole('heading', { name: /কী শিখবেন আজ\?/ }),
+    ).toBeVisible();
+  });
+
+  test('a wrong password is refused on the login screen', async ({ page }) => {
+    const email = `e2e-wrong-${Date.now()}@example.com`;
+
+    await page.request.post('/api/auth/signup', {
+      data: { email, password: 'correct horse 9' },
+    });
+
+    await page.request.post('/api/auth/logout');
+
+    await page.goto('/login');
+
+    await page.getByLabel(/email address/i).fill(email);
+    await page.getByLabel(/^password/i).fill('wrong horse 9');
+
+    await page.getByRole('button', { name: /^log in$/i }).click();
+
+    await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  test('the profile page saves the settings in the database', async ({
+    page,
+  }) => {
+    const email = `e2e-profile-${Date.now()}@example.com`;
+
+    await page.request.post('/api/auth/signup', {
+      data: { email, password: 'correct horse 9', name: 'Profile Learner' },
+    });
+
+    // The profile page belongs to a signed-in learner, so the account is
+    // created here and used as the session.
+    await page.goto('/profile');
+
+    await expect(
+      page.getByRole('heading', { name: /your profile/i }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // The level is stored and read back.
+    await page.getByRole('button', { name: 'B1', exact: true }).click();
+    await page.getByRole('button', { name: /save changes/i }).click();
+
+    await expect(
+      page.getByRole('button', { name: /saved/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // A reload proves the setting came from the database.
+    await page.reload();
+    await expect(
+      page.getByRole('button', { name: 'B1', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  });
+
+  test('a learner can log in through the form and reach the profile', async ({
+    page,
+  }) => {
+    const email = `e2e-form-login-${Date.now()}@example.com`;
+
+    await page.request.post('/api/auth/signup', {
+      data: { email, password: 'correct horse 9', name: 'Form Learner' },
+    });
+
+    await page.request.post('/api/auth/logout');
+
+    await page.goto('/login');
+    await page.getByLabel(/email address/i).fill(email);
+    await page.getByLabel(/^password/i).fill('correct horse 9');
+    await page.getByRole('button', { name: /^log in$/i }).click();
+    await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+
+    await page.goto('/profile');
+
+    await expect(
+      page.getByRole('heading', { name: /your profile/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // The level is stored and read back.
+    await page.getByRole('button', { name: 'B1', exact: true }).click();
+    await page.getByRole('button', { name: /save changes/i }).click();
+    await expect(
+      page.getByRole('button', { name: /saved/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // A reload proves the setting came from the database.
+    await page.reload();
+    await expect(
+      page.getByRole('button', { name: 'B1', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  });
+
   test('onboarding leads a new learner to the dashboard', async ({ page }) => {
     // A brand new learner: a unique identity that has never practised, so the
     // welcome screen must offer the fresh-learner call to action.

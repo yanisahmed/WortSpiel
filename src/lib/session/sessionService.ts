@@ -25,7 +25,13 @@ import type { SessionMode, SubmitAnswerResponse } from '@/lib/types/session';
 
 /** Options for starting a session. */
 export type StartSessionOptions = {
-  anonymousId: string;
+  /**
+   * The learner the session belongs to.
+   *
+   * A signed-in learner is keyed by their user id, an anonymous one by the
+   * anonymous id.
+   */
+  owner: { field: 'userId' | 'anonymousId'; value: string };
   mode: SessionMode;
   level?: Level;
   topic?: string;
@@ -112,7 +118,7 @@ export async function startSession(
   }
 
   const session = await Session.create({
-    anonymousId: options.anonymousId,
+    [options.owner.field]: options.owner.value,
     mode: options.mode,
     level: options.level,
     topic: options.topic,
@@ -145,7 +151,7 @@ export async function startSession(
  */
 export async function submitAnswer(
   sessionId: string,
-  anonymousId: string,
+  owner: { field: 'userId' | 'anonymousId'; value: string },
   transcript: string,
   cardIndex: number,
   alternatives: string[] = [],
@@ -154,7 +160,7 @@ export async function submitAnswer(
 
   const session = await Session.findOne({
     _id: sessionId,
-    anonymousId,
+    [owner.field]: owner.value,
   }).lean();
 
   if (!session) {
@@ -220,7 +226,7 @@ export async function submitAnswer(
     };
   }
 
-  const existingProgress = await getProgressRows(anonymousId);
+  const existingProgress = await getProgressRows(owner);
   const isNewWord = !existingProgress.some(
     (row) => String(row.vocabularyId) === current.id,
   );
@@ -246,7 +252,7 @@ export async function submitAnswer(
 
   // Record the attempt against the learner profile.
   await recordAttempt({
-    anonymousId,
+    owner,
     vocabularyId: current.id,
     sessionId,
     verdict: grade.verdict,
@@ -345,7 +351,7 @@ export async function submitAnswer(
   const completed = nextIndex >= queue.length && remainingPending.length === 0;
 
   await Session.updateOne(
-    { _id: sessionId, anonymousId },
+    { _id: sessionId, [owner.field]: owner.value },
     {
       $set: {
         currentIndex: nextIndex,
@@ -397,12 +403,12 @@ export async function submitAnswer(
  */
 export async function completeSession(
   sessionId: string,
-  anonymousId: string,
+  owner: { field: 'userId' | 'anonymousId'; value: string },
 ): Promise<void> {
   await connectToDatabase();
 
   await Session.updateOne(
-    { _id: sessionId, anonymousId },
+    { _id: sessionId, [owner.field]: owner.value },
     { $set: { status: 'completed', completedAt: new Date() } },
   );
 }
@@ -410,7 +416,13 @@ export async function completeSession(
 /**
  * Load a session record.
  */
-export async function getSession(sessionId: string, anonymousId: string) {
+export async function getSession(
+  sessionId: string,
+  owner: { field: 'userId' | 'anonymousId'; value: string },
+) {
   await connectToDatabase();
-  return Session.findOne({ _id: sessionId, anonymousId }).lean();
+  return Session.findOne({
+    _id: sessionId,
+    [owner.field]: owner.value,
+  }).lean();
 }

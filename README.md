@@ -66,6 +66,28 @@ Two learning modes ship in the MVP:
 Text practice is always available, so the app is fully usable when speech
 recognition is unavailable or the microphone is blocked.
 
+### Accounts and the profile
+
+The app works for everybody, signed in or not:
+
+- **A new learner** can practise straight away. Their progress is stored under
+  a random id in the browser, so nothing has to be set up before the first
+  word.
+- **A registered learner** signs in on the [sign-in screen](/login) or
+  [creates an account](/signup) with an email address and a password, or with
+  Google or Facebook. A successful sign-in goes straight to the dashboard.
+- **Signing in claims the progress of an anonymous learner.** Every word
+  already practised, and every lesson already started, moves to the account —
+  so registering late never loses anything.
+- **The profile page** at `/profile` holds the learner's name, their level,
+  their favourite topic, how many words a lesson holds, the theme and whether
+  the microphone and the Bangla hint are wanted. Everything is stored in
+  MongoDB, so it follows the learner to every device they sign in from.
+
+The password is only ever kept as a bcrypt hash, and it is never selected by
+ default — a query that forgets to ask for it cannot leak it. The session is a
+ signed token in an `httpOnly` cookie, so a script on the page cannot read it.
+
 ### The visual system
 
 The app uses a single indigo-on-navy palette. The brand colour lives in the
@@ -136,8 +158,9 @@ Open **http://localhost:3000**.
 | Variable | Required | Description |
 | --- | --- | --- |
 | `MONGODB_URI` | Yes | MongoDB connection string. A local `mongodb://127.0.0.1:27017/wortspiel` works for development; an Atlas SRV string for production. Server-only — never exposed to the browser. |
+| `AUTH_SECRET` | Yes in production | Secret used to sign the session cookie. Generate one with `openssl rand -base64 32`. The server refuses to run in production without it; development falls back to a built-in value so the app runs without setup. |
 
-That is the only variable. There are no API keys because there is no paid API.
+There are no API keys because there is no paid API.
 
 ---
 
@@ -320,10 +343,14 @@ implementation today. A cloud speech-to-text provider only has to implement
 - The database stores **only** the vocabulary and your progress: which word you
   practised, how often, and whether you got it right. No raw transcripts are
   persisted.
-- The learner identity is a random UUID stored in `localStorage`. It is a
-  device-local identifier, **not authentication** — it is unguessable but
-  provides no account protection.
-- You can clear everything by clearing your browser's site data.
+- The learner identity is a **signed session cookie** for a registered account,
+  and a random UUID in `localStorage` for a learner who has not signed up. The
+  UUID is a device-local identifier, **not authentication** — it is unguessable
+  but provides no account protection. A password is only ever stored as a
+  bcrypt hash, never in the clear.
+- You can clear everything by clearing your browser's site data. A registered
+  account keeps its progress in the database, so signing in again on another
+  device brings the learner back to the same place.
 - Speech practice is entirely optional; text practice is equivalent.
 
 See [`docs/privacy.md`](docs/privacy.md) for the full statement.

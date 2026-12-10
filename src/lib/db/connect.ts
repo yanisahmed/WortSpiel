@@ -41,6 +41,13 @@ globalForMongoose.mongooseCache = cache;
  * the UI can show an actionable message instead of a generic failure.
  */
 export async function connectToDatabase(): Promise<typeof mongoose> {
+  // An open connection wins over the configured URI. The test suite opens
+  // its own connection to a per-file database, and this keeps the two from
+  // fighting over which database the models are bound to.
+  if (mongoose.connection.readyState === 1) {
+    return mongoose;
+  }
+
   const uri = getMongoUri();
 
   if (!uri) {

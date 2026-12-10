@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { ANONYMOUS_ID_HEADER } from '@/lib/client/anonymousId';
+import { readOwner, missingIdentityResponse } from '@/lib/auth/routeHelpers';
 import { connectToDatabase } from '@/lib/db/connect';
 import { Session } from '@/lib/db/models/Session';
 import { getProgressRows } from '@/lib/progress/recorder';
@@ -12,21 +12,18 @@ export const runtime = 'nodejs';
  * Return the dashboard statistics for the anonymous learner.
  */
 export async function GET(request: Request) {
-  const anonymousId = request.headers.get(ANONYMOUS_ID_HEADER);
+  const owner = await readOwner(request);
 
-  if (!anonymousId) {
-    return NextResponse.json(
-      { error: 'Missing anonymous session id.' },
-      { status: 400 },
-    );
+  if (!owner) {
+    return missingIdentityResponse();
   }
 
   try {
     await connectToDatabase();
 
-    const rows = await getProgressRows(anonymousId);
+    const rows = await getProgressRows(owner);
     const sessions = await Session.find({
-      anonymousId,
+      [owner.field]: owner.value,
       status: 'completed',
     })
       .sort({ createdAt: -1 })

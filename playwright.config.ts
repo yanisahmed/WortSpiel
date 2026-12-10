@@ -1,6 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
+ * The command that runs a package script.
+ *
+ * On Windows the PowerShell execution policy often blocks the `npm` shim, so
+ * `npm.cmd` is used there. The README documents the same thing for manual
+ * runs.
+ */
+const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+/**
  * Playwright configuration for the end-to-end journeys.
  *
  * The journeys run against the production build, because that is what the
@@ -28,7 +37,7 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: 'npm run build && npm run start',
+        command: `${npmCommand} run build && ${npmCommand} run start`,
         url: 'http://127.0.0.1:3000',
         reuseExistingServer: false,
         timeout: 300_000,

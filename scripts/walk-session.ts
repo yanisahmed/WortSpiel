@@ -11,9 +11,10 @@ import { startSession, submitAnswer } from '../src/lib/session/sessionService';
 async function main() {
   await connectToDatabase();
   const anonymousId = `walk-${Date.now()}`;
+  const owner = { field: 'anonymousId' as const, value: anonymousId };
 
   const started = await startSession({
-    anonymousId,
+    owner,
     mode: 'speak',
     level: 'A1',
     topic: 'Food & Drinks',
@@ -49,7 +50,7 @@ async function main() {
     // Answer the card wrongly first, then say it correctly when it comes
     // back. The card comes back in the pending region, which the server
     // decides — so the answer is sent to the index the server reports.
-    const wrong = await submitAnswer(sessionId, anonymousId, 'zzz-nope', index);
+    const wrong = await submitAnswer(sessionId, owner, 'zzz-nope', index);
     console.log(
       `  wrong  -> verdict=${wrong.verdict} remaining=${wrong.remainingWrongCount} completed=${wrong.completed} next=${wrong.nextCard?.index}`,
     );
@@ -80,7 +81,7 @@ async function main() {
       // Not the word yet — answer it wrongly and keep looking.
       const skipped = await submitAnswer(
         sessionId,
-        anonymousId,
+        owner,
         'zzz-nope',
         target,
       );
@@ -95,7 +96,7 @@ async function main() {
 
     const correct = await submitAnswer(
       sessionId,
-      anonymousId,
+      owner,
       targetWord,
       target,
     );

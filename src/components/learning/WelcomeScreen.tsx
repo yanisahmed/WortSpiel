@@ -114,6 +114,14 @@ export function WelcomeScreen() {
               <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
+          <Button
+            asChild
+            size="lg"
+            variant="outline"
+            className="w-full sm:w-auto"
+          >
+            <Link href="/login">Log in</Link>
+          </Button>
           <p className="text-xs leading-relaxed text-muted-foreground">
             The microphone opens when a lesson starts — tap it any time to
             pause. Text practice is always available as an alternative.

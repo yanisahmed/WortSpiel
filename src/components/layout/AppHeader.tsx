@@ -6,6 +6,7 @@ import { motion } from 'motion/react';
 import { GraduationCap, LayoutGrid, RotateCcw, Sparkles } from 'lucide-react';
 
 import { ThemeToggle } from '@/components/theme-toggle';
+import { UserMenu } from '@/components/auth/UserMenu';
 import { cn } from '@/lib/utils';
 
 /** The entries of the top navigation. */
@@ -26,7 +27,7 @@ export function AppHeader() {
 
   return (
     <header className="sticky top-0 z-40 bg-brand shadow-soft">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
         <Link
           href="/dashboard"
           className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
@@ -37,7 +38,7 @@ export function AppHeader() {
           <span className="text-lg font-extrabold tracking-tight">WortSpiel</span>
         </Link>
 
-        <nav aria-label="Main" className="ml-2 flex items-center gap-1 sm:ml-6">
+        <nav aria-label="Main" className="flex items-center gap-0.5 sm:ml-6 sm:gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive = pathname.startsWith(item.href);
             const Icon = item.icon;
@@ -48,7 +49,7 @@ export function AppHeader() {
                 href={item.href}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'relative flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors',
+                  'relative flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-semibold transition-colors sm:px-3',
                   isActive
                     ? 'text-white'
                     : 'text-white/70 hover:bg-white/10 hover:text-white',
@@ -77,6 +78,7 @@ export function AppHeader() {
             Practice
           </Link>
           <ThemeToggle className="text-white hover:bg-white/10 hover:text-white" />
+          <UserMenu />
         </div>
       </div>
     </header>
