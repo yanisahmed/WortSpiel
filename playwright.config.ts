@@ -1,10 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Playwright configuration for the end-to-end smoke test.
+ * Playwright configuration for the end-to-end journeys.
  *
- * The smoke test is the single runtime check: it boots the app and asserts
- * that the main pages respond. The dev server is started automatically.
+ * The journeys run against the production build, because that is what the
+ * learners get. The dev server compiles the routes on the fly, which makes it
+ * slower and slower over a long run and would let a timing problem hide in
+ * the test.
  */
 export default defineConfig({
   testDir: './tests/e2e',
@@ -26,9 +28,9 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: 'npm run dev',
+        command: 'npm run build && npm run start',
         url: 'http://127.0.0.1:3000',
-        reuseExistingServer: true,
-        timeout: 120_000,
+        reuseExistingServer: false,
+        timeout: 300_000,
       },
 });

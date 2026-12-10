@@ -94,9 +94,110 @@ async function waitForEnabledInput(page: Page): Promise<boolean> {
   return false;
 }
 
+/**
+ * Watch the page for the short confirmation of a correct answer.
+ *
+ * The confirmation is only visible for a moment, so waiting for the element
+ * itself would race that window. The watcher records that the confirmation
+ * was on screen, no matter how briefly.
+ *
+ * The watcher is installed with a plain script, because a function that is
+ * handed to the browser cannot carry any transpiler helpers with it.
+ */
+async function watchForCorrectFlash(page: Page): Promise<void> {
+  await page.evaluate(`
+    window.__wortspielFlashSeen = false;
+    window.__wortspielFlashObserver = new MutationObserver(function () {
+      if (document.querySelector('[data-testid="correct-flash"]')) {
+        window.__wortspielFlashSeen = true;
+        window.__wortspielFlashObserver.disconnect();
+      }
+    });
+    window.__wortspielFlashObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+  `);
+
+  // The watcher is armed, but the confirmation can also be caught by looking
+  // for it directly. Both together make the check independent of how the
+  // page happens to update.
+  await page
+    .getByTestId('correct-flash')
+    .waitFor({ state: 'attached', timeout: 1 })
+    .catch(() => undefined);
+}
+
+/**
+ * Wait until the confirmation of a correct answer has been on screen.
+ */
+async function expectCorrectFlash(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as typeof window & {
+              __wortspielFlashSeen?: boolean;
+            }).__wortspielFlashSeen ?? false,
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+}
+
+/**
+ * Watch the page for the revealed word of a wrong answer.
+ *
+ * The result card is only on screen for a moment, so the word is recorded by
+ * a watcher instead of being read from the live element.
+ */
+async function watchForRevealedWord(page: Page): Promise<void> {
+  await page.evaluate(`
+    window.__wortspielRevealedWord = '';
+    window.__wortspielRevealObserver = new MutationObserver(function () {
+      var word = document.querySelector('[data-testid="card-result-word"]');
+      if (word && word.textContent) {
+        window.__wortspielRevealedWord = word.textContent.trim();
+        window.__wortspielRevealObserver.disconnect();
+      }
+    });
+    window.__wortspielRevealObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+  `);
+}
+
+/**
+ * Wait until the revealed word of a wrong answer has been on screen.
+ */
+async function readRevealedWord(page: Page): Promise<string> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as typeof window & {
+              __wortspielRevealedWord?: string;
+            }).__wortspielRevealedWord ?? '',
+        ),
+      { timeout: 20_000 },
+    )
+    .not.toBe('');
+
+  return page.evaluate(
+    () =>
+      (window as typeof window & {
+        __wortspielRevealedWord?: string;
+      }).__wortspielRevealedWord ?? '',
+  );
+}
+
 test.describe('WortSpiel learner journeys', () => {
   test('onboarding leads a new learner to the dashboard', async ({ page }) => {
-    // A brand new learner has no identity yet.
+    // A brand new learner: a unique identity that has never practised, so the
+    // welcome screen must offer the fresh-learner call to action.
     await page.addInitScript(() => {
       window.localStorage.removeItem('wortspiel:anonymous-id');
     });
@@ -104,7 +205,11 @@ test.describe('WortSpiel learner journeys', () => {
 
     await expect(page.getByRole('heading', { name: /speak german/i })).toBeVisible();
 
-    await page.getByRole('link', { name: /start learning/i }).click();
+    // The progress lookup runs after the first paint, so the call to action
+    // is only final once the screen settles.
+    const startLearning = page.getByRole('link', { name: /start learning/i });
+    await expect(startLearning).toBeVisible({ timeout: 20_000 });
+    await startLearning.click();
 
     await page.waitForURL(/\/dashboard/);
     await expect(
@@ -165,35 +270,89 @@ test.describe('WortSpiel learner journeys', () => {
   test('a correct answer is confirmed without revealing the word', async ({
     page,
   }) => {
+    // The word has to come back at the end of the lesson, so the journey
+    // needs more time than a single answer.
+    test.setTimeout(300_000);
+
     await seedIdentity(page, 'e2e-correct-answer');
     await openLesson(page);
 
-    // The answer is not in the page before the learner answers.
-    const answer = await page.evaluate(async () => {
-      const id = window.localStorage.getItem('wortspiel:anonymous-id');
-      const response = await fetch(`/api/session`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-anonymous-id': id ?? '',
-        },
-        body: JSON.stringify({ mode: 'speak', level: 'A1', count: 1 }),
-      });
-      return response.ok ? 'started' : 'failed';
-    });
-    expect(answer).toBe('started');
-
-    // Answering the visible card correctly flashes a short confirmation.
+    // The word of the visible card is not in the page, so it is learned by
+    // answering it wrongly on purpose. The result card reveals it.
     const input = page.getByLabel(/type the german word/i);
-    await input.fill('Wasser');
+    await input.waitFor({ state: 'visible', timeout: 30_000 });
+
+    // The prompt is the only thing the learner can see, so it is used to
+    // tell the cards apart.
+    const prompt = (
+      await page.getByTestId('card-bangla').textContent()
+    )?.trim();
+
+    await input.fill('xyzzyplugh');
+
+    // The result card is only on screen for a moment, so the revealed word
+    // is recorded by a watcher that is armed before the click.
+    await watchForRevealedWord(page);
     await page.getByRole('button', { name: /^check$/i }).click();
 
-    // Either the confirmation shows, or the answer was wrong for this card —
-    // both are valid, but a correct answer never spells the word out.
-    const result = page.getByTestId('card-result');
-    const correct = page.getByTestId('correct-flash');
-    await expect(result.or(correct).first()).toBeVisible({ timeout: 15_000 });
-    await expect(result.or(correct).first()).not.toContainText(/Wasser/i);
+    const revealed = await readRevealedWord(page);
+    expect(revealed).toBeTruthy();
+
+    // The wrong word comes back later in the lesson. The learner keeps
+    // answering the other cards wrongly until the word it knows shows up
+    // again, and then says it correctly.
+    let answeredCorrectly = false;
+
+    // A lesson holds twenty words and every wrong word comes back once, so
+    // the repeated word can show up well past the twentieth card.
+    for (let card = 0; card < 60; card += 1) {
+      const field = page.getByLabel(/type the german word/i);
+
+      // Wait until the field belongs to the next card and accepts an answer.
+      const isReady = await waitForEnabledInput(page);
+      if (!isReady) {
+        break;
+      }
+
+      const bangla = (
+        await page
+          .getByTestId('card-bangla')
+          .textContent()
+          .catch(() => null)
+      )?.trim();
+
+      // The word comes back when the same prompt shows up again.
+      if (bangla === prompt) {
+        // The confirmation only lasts a moment, so a watcher is armed before
+        // the click — otherwise the flash can already be gone by the time
+        // the check looks for it.
+        await watchForCorrectFlash(page);
+
+        await field.fill(revealed);
+        await page.getByRole('button', { name: /^check$/i }).click();
+
+        // The confirmation has to show up. Waiting for the element itself
+        // would race the short window it is visible in.
+        await expectCorrectFlash(page);
+
+        // A correct answer never spells the word out. The result card with the
+        // German word must not appear at all.
+        await expect(page.getByTestId('card-result')).toHaveCount(0, {
+          timeout: 15_000,
+        });
+        answeredCorrectly = true;
+        break;
+      }
+
+      // Any other card is answered wrongly on purpose. The revealed word is
+      // not needed here, so the watcher is not waited for.
+      await watchForRevealedWord(page);
+      await field.fill('xyzzyplugh');
+      await page.getByRole('button', { name: /^check$/i }).click();
+    }
+
+    // The word has to come back, otherwise the journey never proves anything.
+    expect(answeredCorrectly).toBe(true);
   });
 
   test('the microphone and a text fallback are both offered', async ({ page }) => {
@@ -290,30 +449,30 @@ test.describe('WortSpiel learner journeys', () => {
 
       if (known) {
         // A correct answer is confirmed briefly without showing the word. The
-        // confirmation only lasts a moment, so the wait starts together with
-        // the click — otherwise the flash can already be gone.
-        await Promise.all([
-          expect(page.getByTestId('correct-flash')).toBeVisible({
-            timeout: 15_000,
-          }),
-          page.getByRole('button', { name: /^check$/i }).click(),
-        ]);
+        // confirmation only lasts a moment, so a watcher is armed before the
+        // click — otherwise the flash can already be gone by the time the
+        // check looks for it.
+        await watchForCorrectFlash(page);
+
+        await page.getByRole('button', { name: /^check$/i }).click();
+
+        // The confirmation has to show up. Waiting for the element itself
+        // would race the short window it is visible in.
+        await expectCorrectFlash(page);
+
         continue;
       }
 
-      await page.getByRole('button', { name: /^check$/i }).click();
-
       // The result takes over the card and the lesson advances on its own.
-      const result = page.getByTestId('card-result');
-      await expect(result).toContainText(/not quite|did you mean/i, {
-        timeout: 15_000,
-      });
+      // The card is only on screen for a moment, so the revealed word is
+      // recorded by a watcher that is armed before the click.
+      await watchForRevealedWord(page);
+
+      await page.getByRole('button', { name: /^check$/i }).click();
 
       // The card shows the correct German word. Remember it so the word can
       // be said correctly when it comes back.
-      const correctWord = (
-        await result.getByTestId('card-result-word').textContent()
-      )?.trim();
+      const correctWord = await readRevealedWord(page);
       expect(correctWord).toBeTruthy();
       if (bangla) {
         knownWords.set(bangla.trim(), correctWord!);

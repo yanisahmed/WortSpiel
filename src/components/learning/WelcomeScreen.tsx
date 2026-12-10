@@ -7,7 +7,7 @@ import { ArrowRight, Mic, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
 
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
-import { getAnonymousId } from '@/lib/client/sessionId';
+import { withAnonymousId } from '@/lib/client/sessionId';
 
 /**
  * Welcome screen.
@@ -19,8 +19,41 @@ export function WelcomeScreen() {
   const [hasProgress, setHasProgress] = useState(false);
 
   useEffect(() => {
-    // An identity already exists, so this learner has been here before.
-    setHasProgress(Boolean(getAnonymousId()));
+    // An identity alone does not mean the learner has practised: the id is
+    // created automatically on the first visit. Only real progress — words
+    // attempted or a finished lesson — switches the call to action.
+    const controller = new AbortController();
+
+    async function loadProgress() {
+      try {
+        const response = await fetch('/api/progress', {
+          headers: withAnonymousId(),
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          return;
+        }
+
+        const stats = (await response.json()) as {
+          wordsPracticed?: number;
+          totalAttempts?: number;
+          sessionsCompleted?: number;
+        };
+
+        setHasProgress(
+          (stats.wordsPracticed ?? 0) > 0 ||
+            (stats.totalAttempts ?? 0) > 0 ||
+            (stats.sessionsCompleted ?? 0) > 0,
+        );
+      } catch {
+        // A failed lookup must not block the welcome screen.
+      }
+    }
+
+    void loadProgress();
+
+    return () => controller.abort();
   }, []);
 
   return (
