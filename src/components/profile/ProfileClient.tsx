@@ -164,7 +164,7 @@ export function ProfileClient() {
       // The cookie is cleared on the next load either way.
     }
 
-    router.replace('/');
+    router.replace('/login');
     router.refresh();
   }
 

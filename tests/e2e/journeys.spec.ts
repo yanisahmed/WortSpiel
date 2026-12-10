@@ -344,7 +344,7 @@ test.describe('WortSpiel learner journeys', () => {
     await page.addInitScript(() => {
       window.localStorage.removeItem('wortspiel:anonymous-id');
     });
-    await page.goto('/');
+    await page.goto('/welcome');
 
     await expect(page.getByRole('heading', { name: /speak german/i })).toBeVisible();
 
