@@ -12,17 +12,17 @@ import {
 } from '../scripts/validate-vocabulary';
 
 describe('vocabulary dataset', () => {
-  it('has exactly 100 items per level', () => {
-    expect(EXPECTED_COUNTS.A1).toBe(100);
-    expect(EXPECTED_COUNTS.A2).toBe(100);
-    expect(EXPECTED_COUNTS.B1).toBe(100);
-    expect(ALL_VOCABULARY).toHaveLength(300);
+  it('has exactly 200 items per level', () => {
+    expect(EXPECTED_COUNTS.A1).toBe(200);
+    expect(EXPECTED_COUNTS.A2).toBe(200);
+    expect(EXPECTED_COUNTS.B1).toBe(200);
+    expect(ALL_VOCABULARY).toHaveLength(600);
   });
 
   it('splits the items correctly by level', () => {
-    expect(getVocabularyByLevel('A1')).toHaveLength(100);
-    expect(getVocabularyByLevel('A2')).toHaveLength(100);
-    expect(getVocabularyByLevel('B1')).toHaveLength(100);
+    expect(getVocabularyByLevel('A1')).toHaveLength(200);
+    expect(getVocabularyByLevel('A2')).toHaveLength(200);
+    expect(getVocabularyByLevel('B1')).toHaveLength(200);
   });
 
   it('passes the structural validation', () => {
@@ -32,9 +32,9 @@ describe('vocabulary dataset', () => {
 
   it('gives every item an example sentence and a Bangla translation', () => {
     const summary = summarizeVocabulary();
-    expect(summary.withExample).toBe(300);
-    expect(summary.withBanglaExample).toBe(300);
-    expect(summary.withPronunciation).toBe(300);
+    expect(summary.withExample).toBe(600);
+    expect(summary.withBanglaExample).toBe(600);
+    expect(summary.withPronunciation).toBe(600);
   });
 
   it('covers all 13 topics on every level', () => {
@@ -58,6 +58,15 @@ describe('vocabulary dataset', () => {
   it('never repeats a Bangla word inside one level', () => {
     for (const level of ['A1', 'A2', 'B1'] as const) {
       const words = getVocabularyByLevel(level).map((item) => item.bangla);
+      expect(new Set(words).size).toBe(words.length);
+    }
+  });
+
+  it('never repeats a German word inside one level', () => {
+    for (const level of ['A1', 'A2', 'B1'] as const) {
+      const words = getVocabularyByLevel(level).map((item) =>
+        item.german.trim().toLowerCase(),
+      );
       expect(new Set(words).size).toBe(words.length);
     }
   });

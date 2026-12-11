@@ -1,25 +1,38 @@
 import { A1_VOCABULARY } from './a1';
+import { A1_VOCABULARY_EXTRA } from './a1-extra';
 import { A2_VOCABULARY } from './a2';
+import { A2_VOCABULARY_EXTRA } from './a2-extra';
 import { B1_VOCABULARY } from './b1';
+import { B1_VOCABULARY_EXTRA } from './b1-extra';
 import type { Level } from '@/lib/types/vocabulary';
 
 import type { VocabularySeed } from './types';
 
-export { A1_VOCABULARY, A2_VOCABULARY, B1_VOCABULARY };
+export {
+  A1_VOCABULARY,
+  A1_VOCABULARY_EXTRA,
+  A2_VOCABULARY,
+  A2_VOCABULARY_EXTRA,
+  B1_VOCABULARY,
+  B1_VOCABULARY_EXTRA,
+};
 export type { VocabularySeed };
 
 /** The complete vocabulary dataset, ordered by level. */
 export const ALL_VOCABULARY: VocabularySeed[] = [
   ...A1_VOCABULARY,
+  ...A1_VOCABULARY_EXTRA,
   ...A2_VOCABULARY,
+  ...A2_VOCABULARY_EXTRA,
   ...B1_VOCABULARY,
+  ...B1_VOCABULARY_EXTRA,
 ];
 
 /** Expected number of items per level. */
 export const EXPECTED_COUNTS: Record<Level, number> = {
-  A1: 100,
-  A2: 100,
-  B1: 100,
+  A1: 200,
+  A2: 200,
+  B1: 200,
 };
 
 /** Vocabulary items grouped by level. */
