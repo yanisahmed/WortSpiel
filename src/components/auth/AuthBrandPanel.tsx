@@ -3,6 +3,8 @@
 import { motion } from 'motion/react';
 import { BookOpen, Mic, Sparkles } from 'lucide-react';
 
+import { TOTAL_VOCABULARY_COUNT } from '@/data/vocabulary/index';
+
 /**
  * The illustrated brand panel of the sign-in screen.
  *
@@ -72,7 +74,7 @@ export function AuthBrandPanel() {
           </span>
           <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold backdrop-blur">
             <BookOpen className="size-4" aria-hidden="true" />
-            300 words, A1 to B1
+            {TOTAL_VOCABULARY_COUNT} words, A1 to B1
           </span>
         </div>
       </div>

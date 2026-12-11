@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALL_VOCABULARY,
   EXPECTED_COUNTS,
+  TOTAL_VOCABULARY_COUNT,
   getVocabularyByLevel,
 } from '@/data/vocabulary/index';
 import { TOPICS } from '@/data/vocabulary/topics';
@@ -23,6 +24,16 @@ describe('vocabulary dataset', () => {
     expect(getVocabularyByLevel('A1')).toHaveLength(200);
     expect(getVocabularyByLevel('A2')).toHaveLength(200);
     expect(getVocabularyByLevel('B1')).toHaveLength(200);
+  });
+
+  it('reports the total size of the dataset', () => {
+    // The badge on the sign-in screen shows this number, so it has to match
+    // the dataset that is really shipped.
+    expect(TOTAL_VOCABULARY_COUNT).toBe(ALL_VOCABULARY.length);
+    expect(TOTAL_VOCABULARY_COUNT).toBe(600);
+    expect(TOTAL_VOCABULARY_COUNT).toBe(
+      Object.values(EXPECTED_COUNTS).reduce((sum, count) => sum + count, 0),
+    );
   });
 
   it('passes the structural validation', () => {

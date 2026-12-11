@@ -138,7 +138,7 @@ npm install
 cp .env.example .env.local
 # then edit .env.local and set MONGODB_URI
 
-# 3. Validate and load the vocabulary (300 words)
+# 3. Validate and load the vocabulary (600 words)
 npm run seed:validate
 npm run seed
 
@@ -167,8 +167,9 @@ There are no API keys because there is no paid API.
 ## Seeding the vocabulary
 
 The dataset lives in `src/data/vocabulary/` as typed TypeScript files —
-`a1.ts`, `a2.ts`, `b1.ts` — with a shared topic taxonomy in `topics.ts`. It
-contains **300 words: 100 per level**, spread across 13 topics. Every item has
+`a1.ts`, `a1-extra.ts`, `a2.ts`, `a2-extra.ts`, `b1.ts`, `b1-extra.ts` — with a
+shared topic taxonomy in `topics.ts`. It
+contains **600 words: 200 per level**, spread across 13 topics. Every item has
 a Bangla meaning, the German word, an article for nouns, a part of speech, a
 pronunciation guide, a German example sentence and its Bangla translation.
 
@@ -177,14 +178,14 @@ npm run seed:validate   # structural checks — no database needed
 npm run seed            # upsert into MongoDB (idempotent)
 ```
 
-`seed:validate` checks the level counts (100/100/100), required fields, article
+`seed:validate` checks the level counts (200/200/200), required fields, article
 and part-of-speech consistency, duplicate Bangla words within a level, and
 example-sentence coverage. It exits with code 1 when it finds a problem, so it
 can gate a deployment.
 
 Seeding is an **upsert** keyed by `level + topic + bangla`, so it is safe to run
 repeatedly and the dataset can be extended over time. A second run reports
-`0 document(s) inserted or updated`, and the collection stays at exactly 300
+`0 document(s) inserted or updated`, and the collection stays at exactly 600
 documents.
 
 The `seed` script runs under Node's `react-server` condition and loads
@@ -413,7 +414,7 @@ npm start       # serve it locally
 
 ## Roadmap
 
-Shipped in the MVP: Speak German, Review Mistakes, 300 words, progress
+Shipped in the MVP: Speak German, Review Mistakes, 600 words, progress
 tracking, light and dark themes, German text-to-speech.
 
 Planned next:
