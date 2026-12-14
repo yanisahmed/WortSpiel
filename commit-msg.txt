@@ -1,8 +1,0 @@
-Only run the production checks against the live deployment
-
-The two production specs assert on the seeded data in the live database, so
-they fail against the local build. They are now skipped unless E2E_BASE_URL
-points at a vercel.app deployment.
-
-The dashboard spec no longer writes a screenshot into the repository, which
-made every run leave a modified file behind.
