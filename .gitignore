@@ -20,3 +20,7 @@ next-env.d.ts
 live*.json
 sid.txt
 t.txt
+
+# Generated vocabulary reports
+check-pairs.txt
+check-new-vocabulary.txt

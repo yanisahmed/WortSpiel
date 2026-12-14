@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  A1_VOCABULARY,
+  A1_VOCABULARY_EXTRA,
+  A1_VOCABULARY_EXTRA_2,
+  A2_VOCABULARY,
+  A2_VOCABULARY_EXTRA,
+  A2_VOCABULARY_EXTRA_2,
   ALL_VOCABULARY,
+  B1_VOCABULARY,
+  B1_VOCABULARY_EXTRA,
+  B1_VOCABULARY_EXTRA_2,
   EXPECTED_COUNTS,
   TOTAL_VOCABULARY_COUNT,
   getVocabularyByLevel,
@@ -13,24 +22,24 @@ import {
 } from '../scripts/validate-vocabulary';
 
 describe('vocabulary dataset', () => {
-  it('has exactly 200 items per level', () => {
-    expect(EXPECTED_COUNTS.A1).toBe(200);
-    expect(EXPECTED_COUNTS.A2).toBe(200);
-    expect(EXPECTED_COUNTS.B1).toBe(200);
-    expect(ALL_VOCABULARY).toHaveLength(600);
+  it('has exactly 300 items per level', () => {
+    expect(EXPECTED_COUNTS.A1).toBe(300);
+    expect(EXPECTED_COUNTS.A2).toBe(300);
+    expect(EXPECTED_COUNTS.B1).toBe(300);
+    expect(ALL_VOCABULARY).toHaveLength(900);
   });
 
   it('splits the items correctly by level', () => {
-    expect(getVocabularyByLevel('A1')).toHaveLength(200);
-    expect(getVocabularyByLevel('A2')).toHaveLength(200);
-    expect(getVocabularyByLevel('B1')).toHaveLength(200);
+    expect(getVocabularyByLevel('A1')).toHaveLength(300);
+    expect(getVocabularyByLevel('A2')).toHaveLength(300);
+    expect(getVocabularyByLevel('B1')).toHaveLength(300);
   });
 
   it('reports the total size of the dataset', () => {
     // The badge on the sign-in screen shows this number, so it has to match
     // the dataset that is really shipped.
     expect(TOTAL_VOCABULARY_COUNT).toBe(ALL_VOCABULARY.length);
-    expect(TOTAL_VOCABULARY_COUNT).toBe(600);
+    expect(TOTAL_VOCABULARY_COUNT).toBe(900);
     expect(TOTAL_VOCABULARY_COUNT).toBe(
       Object.values(EXPECTED_COUNTS).reduce((sum, count) => sum + count, 0),
     );
@@ -43,9 +52,9 @@ describe('vocabulary dataset', () => {
 
   it('gives every item an example sentence and a Bangla translation', () => {
     const summary = summarizeVocabulary();
-    expect(summary.withExample).toBe(600);
-    expect(summary.withBanglaExample).toBe(600);
-    expect(summary.withPronunciation).toBe(600);
+    expect(summary.withExample).toBe(900);
+    expect(summary.withBanglaExample).toBe(900);
+    expect(summary.withPronunciation).toBe(900);
   });
 
   it('covers all 13 topics on every level', () => {
@@ -80,6 +89,54 @@ describe('vocabulary dataset', () => {
       );
       expect(new Set(words).size).toBe(words.length);
     }
+  });
+
+  it('never repeats a German word or a Bangla meaning in the new sets', () => {
+    const newEntries = [
+      ...A1_VOCABULARY_EXTRA_2,
+      ...A2_VOCABULARY_EXTRA_2,
+      ...B1_VOCABULARY_EXTRA_2,
+    ];
+
+    const german = newEntries.map((item) => item.german.trim().toLowerCase());
+    expect(new Set(german).size).toBe(german.length);
+
+    const bangla = newEntries.map((item) => item.bangla.trim());
+    expect(new Set(bangla).size).toBe(bangla.length);
+  });
+
+  it('keeps the new sets clear of the words already in the dataset', () => {
+    const existing = [
+      ...A1_VOCABULARY,
+      ...A1_VOCABULARY_EXTRA,
+      ...A2_VOCABULARY,
+      ...A2_VOCABULARY_EXTRA,
+      ...B1_VOCABULARY,
+      ...B1_VOCABULARY_EXTRA,
+    ];
+
+    const existingGerman = new Set(
+      existing.map((item) => item.german.trim().toLowerCase()),
+    );
+    const existingBangla = new Set(existing.map((item) => item.bangla.trim()));
+
+    const newEntries = [
+      ...A1_VOCABULARY_EXTRA_2,
+      ...A2_VOCABULARY_EXTRA_2,
+      ...B1_VOCABULARY_EXTRA_2,
+    ];
+
+    for (const item of newEntries) {
+      expect(existingGerman.has(item.german.trim().toLowerCase())).toBe(false);
+      expect(existingBangla.has(item.bangla.trim())).toBe(false);
+    }
+  });
+
+  it('never repeats a (bangla, german) pair across levels', () => {
+    const pairs = ALL_VOCABULARY.map(
+      (item) => `${item.bangla.trim()}|${item.german.trim()}`,
+    );
+    expect(new Set(pairs).size).toBe(pairs.length);
   });
 
   it('gives every item a pronunciation guide', () => {

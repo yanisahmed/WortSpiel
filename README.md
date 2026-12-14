@@ -138,7 +138,7 @@ npm install
 cp .env.example .env.local
 # then edit .env.local and set MONGODB_URI
 
-# 3. Validate and load the vocabulary (600 words)
+# 3. Validate and load the vocabulary (900 words)
 npm run seed:validate
 npm run seed
 
@@ -167,26 +167,42 @@ There are no API keys because there is no paid API.
 ## Seeding the vocabulary
 
 The dataset lives in `src/data/vocabulary/` as typed TypeScript files —
-`a1.ts`, `a1-extra.ts`, `a2.ts`, `a2-extra.ts`, `b1.ts`, `b1-extra.ts` — with a
+`a1.ts`, `a1-extra.ts`, `a1-extra-2.ts`, `a2.ts`, `a2-extra.ts`,
+`a2-extra-2.ts`, `b1.ts`, `b1-extra.ts`, `b1-extra-2.ts` — with a
 shared topic taxonomy in `topics.ts`. It
-contains **600 words: 200 per level**, spread across 13 topics. Every item has
+contains **900 words: 300 per level**, spread across 13 topics. Every item has
 a Bangla meaning, the German word, an article for nouns, a part of speech, a
 pronunciation guide, a German example sentence and its Bangla translation.
 
 ```bash
 npm run seed:validate   # structural checks — no database needed
 npm run seed            # upsert into MongoDB (idempotent)
+npm run seed:verify     # report the live counts and check for duplicates
 ```
 
-`seed:validate` checks the level counts (200/200/200), required fields, article
+`seed:validate` checks the level counts (300/300/300), required fields, article
 and part-of-speech consistency, duplicate Bangla words within a level, and
 example-sentence coverage. It exits with code 1 when it finds a problem, so it
 can gate a deployment.
 
+The third set of 100 words per level is generated from the word-pair tables in
+`scripts/vocabulary-pairs-a1.ts`, `scripts/vocabulary-pairs-a2.ts` and
+`scripts/vocabulary-pairs-b1.ts`:
+
+```bash
+npm run vocab:check     # report every collision against the dataset
+npm run vocab:generate  # regenerate the three *-extra-2.ts data files
+```
+
+`vocab:check` compares the tables with the words that are already in the
+dataset and reports any German word, Bangla meaning or (Bangla, German) pair
+that would collide. `vocab:generate` picks 100 entries per level with all 13
+topics covered and writes `a1-extra-2.ts`, `a2-extra-2.ts` and `b1-extra-2.ts`.
+
 Seeding is an **upsert** keyed by `level + topic + bangla`, so it is safe to run
 repeatedly and the dataset can be extended over time. A second run reports
-`0 document(s) inserted or updated`, and the collection stays at exactly 600
-documents.
+`0 document(s) inserted or updated`, and the collection stays at exactly 900
+active documents.
 
 The `seed` script runs under Node's `react-server` condition and loads
 `.env.local`, because the repository layer is guarded by `import 'server-only'`:
@@ -414,7 +430,7 @@ npm start       # serve it locally
 
 ## Roadmap
 
-Shipped in the MVP: Speak German, Review Mistakes, 600 words, progress
+Shipped in the MVP: Speak German, Review Mistakes, 900 words, progress
 tracking, light and dark themes, German text-to-speech.
 
 Planned next:
