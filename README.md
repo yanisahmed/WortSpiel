@@ -262,6 +262,26 @@ otherwise wait for a round trip across the internet:
 MONGODB_URI=mongodb://127.0.0.1:27017/wortspiel
 ```
 
+Two checks only run against the live deployment, because they assert on the
+seeded data there. They are skipped when `E2E_BASE_URL` is not set:
+
+```bash
+E2E_BASE_URL=https://wortspiel-black.vercel.app npx playwright test tests/e2e/production-badge.spec.ts tests/e2e/production-dashboard.spec.ts
+```
+
+`production-badge.spec.ts` asserts that the sign-in badge reads
+"900 words, A1 to B1". `production-dashboard.spec.ts` signs a learner in and
+asserts that the per-topic counts on the dashboard add up to the 300 words of
+the level.
+
+Seeding uses the database in `MONGODB_URI`, so the production cluster is
+seeded with its own environment file rather than the local one:
+
+```bash
+npx vercel env pull .env.production --environment=production --yes
+npx tsx --env-file=.env.production --conditions=react-server scripts/seed.ts
+```
+
 Seed that database once with `npm run seed` before the first run.
 
 ---
