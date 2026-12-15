@@ -33,5 +33,5 @@ test('the sign-in badge shows the real vocabulary size', async ({ page }) => {
   await expect(badge).toBeVisible({ timeout: 60_000 });
 
   const text = await badge.textContent();
-  expect(text?.trim()).toBe('900 words, A1 to B1');
+  expect(text?.trim()).toBe('1200 words, A1 to B1');
 });

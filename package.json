@@ -16,7 +16,7 @@
     "seed": "tsx --env-file=.env.local --conditions=react-server scripts/seed.ts",
     "seed:validate": "tsx scripts/validate-vocabulary.ts",
     "seed:verify": "tsx --env-file=.env.local scripts/verify-vocabulary.ts",
-    "vocab:generate": "tsx scripts/generate-extra-2.ts",
+    "vocab:generate": "tsx scripts/generate-extra-3.ts",
     "vocab:check": "tsx scripts/check-pairs.ts",
     "peek:card": "tsx --env-file=.env.local --conditions=react-server scripts/peek-card.ts",
     "check:grade": "tsx --env-file=.env.local --conditions=react-server scripts/check-grade.ts",

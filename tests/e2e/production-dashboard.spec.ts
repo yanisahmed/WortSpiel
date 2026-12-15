@@ -60,5 +60,5 @@ test('the dashboard shows the seeded word counts for every topic', async ({
     })
     .reduce((sum, count) => sum + count, 0);
 
-  expect(total).toBe(300);
+  expect(total).toBe(400);
 });

@@ -11,37 +11,46 @@ import { writeFileSync } from 'node:fs';
 import {
   A1_VOCABULARY,
   A1_VOCABULARY_EXTRA,
+  A1_VOCABULARY_EXTRA_2,
   A2_VOCABULARY,
   A2_VOCABULARY_EXTRA,
+  A2_VOCABULARY_EXTRA_2,
   B1_VOCABULARY,
   B1_VOCABULARY_EXTRA,
+  B1_VOCABULARY_EXTRA_2,
 } from '../src/data/vocabulary/index';
-import { A1_PAIRS, type Pair } from './vocabulary-pairs-a1';
-import { A2_PAIRS } from './vocabulary-pairs-a2';
-import { B1_PAIRS } from './vocabulary-pairs-b1';
+import type { Pair } from './vocabulary-pairs-a1';
+import { A1_PAIRS_4, A2_PAIRS_4, B1_PAIRS_4 } from './vocabulary-pairs-4';
 
-const baseline = [
+// Everything that is already in the dataset.
+const existing = [
   ...A1_VOCABULARY,
   ...A1_VOCABULARY_EXTRA,
+  ...A1_VOCABULARY_EXTRA_2,
   ...A2_VOCABULARY,
   ...A2_VOCABULARY_EXTRA,
+  ...A2_VOCABULARY_EXTRA_2,
   ...B1_VOCABULARY,
   ...B1_VOCABULARY_EXTRA,
+  ...B1_VOCABULARY_EXTRA_2,
 ];
 
-const baselineGerman = new Set(
-  baseline.map((i) => i.german.trim().toLowerCase()),
+const existingGerman = new Set(
+  existing.map((i) => i.german.trim().toLowerCase()),
 );
-const baselineBangla = new Set(baseline.map((i) => i.bangla.trim()));
+const existingBangla = new Set(existing.map((i) => i.bangla.trim()));
 
+// The tables that are checked. Each one must be free of collisions with the
+// dataset and with every other table. Only the not-yet-shipped fourth sets
+// are checked here; the first three sets are already part of the dataset.
 const tables: { level: string; pairs: Pair[] }[] = [
-  { level: 'A1', pairs: A1_PAIRS },
-  { level: 'A2', pairs: A2_PAIRS },
-  { level: 'B1', pairs: B1_PAIRS },
+  { level: 'A1-4', pairs: A1_PAIRS_4 },
+  { level: 'A2-4', pairs: A2_PAIRS_4 },
+  { level: 'B1-4', pairs: B1_PAIRS_4 },
 ];
 
 const lines: string[] = [];
-lines.push(`baseline entries: ${baseline.length}`);
+lines.push(`existing dataset entries: ${existing.length}`);
 
 const problems: string[] = [];
 const seenGerman = new Set<string>();
@@ -55,8 +64,8 @@ for (const { level, pairs } of tables) {
     const g = german.trim().toLowerCase();
     const b = bangla.trim();
 
-    if (baselineGerman.has(g)) problems.push(`[${level}] german in baseline: ${german}`);
-    if (baselineBangla.has(b)) problems.push(`[${level}] bangla in baseline: ${bangla}`);
+    if (existingGerman.has(g)) problems.push(`[${level}] german in dataset: ${german}`);
+    if (existingBangla.has(b)) problems.push(`[${level}] bangla in dataset: ${bangla}`);
     if (seenGerman.has(g)) problems.push(`[${level}] german repeated: ${german}`);
     if (seenBangla.has(b)) problems.push(`[${level}] bangla repeated: ${bangla}`);
     if (pos === 'noun' && !article) problems.push(`[${level}] noun without article: ${german}`);
