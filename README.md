@@ -214,6 +214,21 @@ The `seed` script runs under Node's `react-server` condition and loads
 tsx --env-file=.env.local --conditions=react-server scripts/seed.ts
 ```
 
+`.env.local` points at the local development database. To seed the **production
+Atlas cluster** instead, pull the production environment first — the app reads
+`MONGODB_URI` only, so the same script reaches a different database purely by
+the connection string it is given:
+
+```bash
+npx vercel env pull .env.production.local --environment=production --yes
+npx tsx --env-file=.env.production.local --conditions=react-server scripts/seed.ts
+npx tsx --env-file=.env.production.local scripts/verify-vocabulary.ts
+```
+
+`seed:verify` prints the live counts per level and per topic and reports the
+duplicate German words, Bangla meanings and (Bangla, German) pairs. Run it
+after every production seed.
+
 ### Adding a word
 
 Add an entry to the relevant level file, run `npm run seed:validate`, then
