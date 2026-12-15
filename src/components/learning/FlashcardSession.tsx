@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { Eye, Lightbulb, X } from 'lucide-react';
+import { Lightbulb, X } from 'lucide-react';
 
 import { CardResult, CorrectFlash } from '@/components/learning/CardResult';
 import { FlashcardFace, LessonProgressBar } from '@/components/learning/LessonProgressBar';
@@ -488,6 +488,8 @@ export function FlashcardSession({
                 interimTranscript={speech.interimTranscript}
                 disabled={isSubmitting}
                 isHolding={speech.isContinuous}
+                onReveal={handleReveal}
+                revealDisabled={isSubmitting}
               />
 
               <MicStatus status={speech.status} isHolding={speech.isContinuous} />
@@ -498,16 +500,6 @@ export function FlashcardSession({
                   disabled={isSubmitting}
                   isPrimary={speech.prefersTextInput}
                 />
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleReveal}
-                  className="mt-3 w-full text-muted-foreground hover:text-foreground"
-                >
-                  <Eye aria-hidden="true" />
-                  Show the answer
-                </Button>
               </Card>
             </div>
           ) : null}

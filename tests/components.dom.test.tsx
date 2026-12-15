@@ -77,6 +77,66 @@ describe('MicrophoneButton', () => {
       screen.getByRole('button', { name: /pause the microphone/i }),
     ).toBeInTheDocument();
   });
+
+  it('shows the microphone symbol even while the microphone is held open', () => {
+    const { container } = render(
+      <MicrophoneButton status="listening" onClick={() => {}} isHolding />,
+    );
+
+    // The learner taps the microphone to start or stop it, so the symbol
+    // must not switch to a pause symbol.
+    expect(container.querySelector('.lucide-pause')).toBeNull();
+    expect(container.querySelector('.lucide-mic')).not.toBeNull();
+  });
+
+  it('offers a reveal button beside the microphone', () => {
+    render(
+      <MicrophoneButton
+        status="idle"
+        onClick={() => {}}
+        onReveal={() => {}}
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: /show the answer/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('reveals the answer when the reveal button is pressed', async () => {
+    const user = userEvent.setup();
+    const onReveal = vi.fn();
+    render(
+      <MicrophoneButton
+        status="idle"
+        onClick={() => {}}
+        onReveal={onReveal}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /show the answer/i }));
+    expect(onReveal).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the reveal button while the answer is being checked', () => {
+    render(
+      <MicrophoneButton
+        status="idle"
+        onClick={() => {}}
+        onReveal={() => {}}
+        revealDisabled
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: /show the answer/i }),
+    ).toBeDisabled();
+  });
+
+  it('shows no reveal button when there is nothing to reveal', () => {
+    render(<MicrophoneButton status="idle" onClick={() => {}} />);
+    expect(
+      screen.queryByRole('button', { name: /show the answer/i }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe('MicStatus', () => {

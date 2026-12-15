@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'motion/react';
-import { Mic, MicOff, Pause, Volume2 } from 'lucide-react';
+import { Mic, MicOff, RefreshCw, Volume2 } from 'lucide-react';
 
 import type { MicState } from '@/lib/types/api';
 import { cn } from '@/lib/utils';
@@ -16,14 +16,23 @@ export type MicrophoneButtonProps = {
   /**
    * Whether the microphone is being held open between answers.
    *
-   * The button then shows a pause symbol, because tapping it stops the
-   * microphone rather than starting it.
+   * The button always shows a microphone symbol, because tapping it is what
+   * starts or stops the microphone — the state is already spelled out in the
+   * status line underneath.
    */
   isHolding?: boolean;
+  /**
+   * Whether the reveal button next to the microphone is enabled.
+   *
+   * The reveal is only possible while the learner is still on the card.
+   */
+  revealDisabled?: boolean;
+  /** Reveal the answer without answering. */
+  onReveal?: () => void;
 };
 
 /**
- * The main microphone button.
+ * The main microphone button, with a reveal button beside it.
  *
  * The visual state always matches the text status so the learner never has
  * to guess whether the app is listening.
@@ -34,6 +43,8 @@ export function MicrophoneButton({
   onClick,
   interimTranscript,
   isHolding = false,
+  revealDisabled = false,
+  onReveal,
 }: MicrophoneButtonProps) {
   const isListening = status === 'listening';
   const isProcessing = status === 'processing';
@@ -45,37 +56,51 @@ export function MicrophoneButton({
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="relative grid place-items-center">
-        {isListening ? <PulseRing /> : null}
+      <div className="flex items-center gap-3">
+        <div className="relative grid place-items-center">
+          {isListening ? <PulseRing /> : null}
 
-        <motion.button
-          type="button"
-          onClick={onClick}
-          disabled={disabled || isBlocked || isProcessing}
-          aria-label={label}
-          whileTap={{ scale: 0.94 }}
-          className={cn(
-            'relative grid size-24 place-items-center rounded-full text-white shadow-lg transition-colors disabled:opacity-60',
-            isListening && 'bg-destructive',
-            isProcessing && 'bg-warning',
-            isCorrect && 'bg-success',
-            isIncorrect && 'bg-warning',
-            !isListening &&
-              !isProcessing &&
-              !isCorrect &&
-              !isIncorrect &&
-              'bg-primary',
-            isBlocked && 'bg-muted text-muted-foreground',
-          )}
-        >
-          {isBlocked ? (
-            <MicOff className="size-9" aria-hidden="true" />
-          ) : isHolding ? (
-            <Pause className="size-9" aria-hidden="true" />
-          ) : (
-            <Mic className="size-9" aria-hidden="true" />
-          )}
-        </motion.button>
+          <motion.button
+            type="button"
+            onClick={onClick}
+            disabled={disabled || isBlocked || isProcessing}
+            aria-label={label}
+            whileTap={{ scale: 0.94 }}
+            className={cn(
+              'relative grid size-24 place-items-center rounded-full text-white shadow-lg transition-colors disabled:opacity-60',
+              isListening && 'bg-destructive',
+              isProcessing && 'bg-warning',
+              isCorrect && 'bg-success',
+              isIncorrect && 'bg-warning',
+              !isListening &&
+                !isProcessing &&
+                !isCorrect &&
+                !isIncorrect &&
+                'bg-primary',
+              isBlocked && 'bg-muted text-muted-foreground',
+            )}
+          >
+            {isBlocked ? (
+              <MicOff className="size-9" aria-hidden="true" />
+            ) : (
+              <Mic className="size-9" aria-hidden="true" />
+            )}
+          </motion.button>
+        </div>
+
+        {onReveal ? (
+          <motion.button
+            type="button"
+            onClick={onReveal}
+            disabled={revealDisabled}
+            aria-label="Show the answer"
+            title="Show the answer"
+            whileTap={{ scale: 0.94 }}
+            className="grid size-11 place-items-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-secondary/60 disabled:pointer-events-none disabled:opacity-50"
+          >
+            <RefreshCw className="size-5" aria-hidden="true" />
+          </motion.button>
+        ) : null}
       </div>
 
       {isListening && interimTranscript ? (

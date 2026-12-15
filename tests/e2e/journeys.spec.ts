@@ -33,7 +33,8 @@ async function seedIdentity(page: Page, id: string): Promise<void> {
  * Open a lesson from the dashboard and wait for the card screen.
  *
  * The microphone opens by itself, so the button offers a pause rather than
- * a start.
+ * a start. The symbol stays a microphone in every state, because tapping it
+ * is what starts or stops the microphone.
  */
 async function openLesson(page: Page): Promise<void> {
   await page.goto('/dashboard');
@@ -525,6 +526,31 @@ test.describe('WortSpiel learner journeys', () => {
     await expect(
       page.getByRole('button', { name: /tap to speak the german word/i }),
     ).toBeVisible({ timeout: 15_000 });
+  });
+
+  test('the reveal button beside the microphone shows the answer', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+
+    await seedIdentity(page, 'e2e-reveal-button');
+    await openLesson(page);
+
+    // The reveal lives next to the microphone, not under the text field.
+    const reveal = page.getByRole('button', { name: /show the answer/i });
+    await expect(reveal).toBeVisible({ timeout: 30_000 });
+
+    // The old link under the text field is gone.
+    await expect(page.getByText('Show the answer', { exact: true })).toHaveCount(
+      0,
+    );
+
+    await reveal.click({ timeout: 30_000 });
+
+    // The answer is shown on the result card.
+    await expect(
+      page.getByTestId('card-result-word'),
+    ).toBeVisible({ timeout: 30_000 });
   });
 
   test('the review page renders', async ({ page }) => {
