@@ -11,7 +11,9 @@ async function main() {
   const browser = await chromium.launch();
 
   const email = `lesson-shot-${Date.now()}@wortspiel.test`;
-  const password = '[REDACTED]';
+  // The signup endpoint requires at least eight characters with a letter and
+  // a digit.
+  const password = 'LessonShot123';
 
   const setup = await browser.newContext();
   const setupPage = await setup.newPage();
@@ -19,6 +21,13 @@ async function main() {
     data: { email, password, name: 'Lesson Shot' },
   });
   console.log(`signup: ${created.status()}`);
+  if (!created.ok()) {
+    // Without an account the login below silently reuses an old session, so
+    // the screenshots would not show the current lesson card.
+    console.error(`signup failed: ${await created.text()}`);
+    await browser.close();
+    process.exit(1);
+  }
   await setup.close();
 
   for (const size of [
