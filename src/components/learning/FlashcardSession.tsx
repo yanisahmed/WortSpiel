@@ -96,24 +96,8 @@ export function FlashcardSession({
   const resetSpeechRef = useRef<() => void>(() => {});
   resetSpeechRef.current = speech.reset;
 
-  const resumeSpeechRef = useRef<() => void>(() => {});
-  resumeSpeechRef.current = speech.resume;
-
-  const toggleSpeechRef = useRef<() => void>(() => {});
-  toggleSpeechRef.current = speech.toggle;
-
-  const holdSpeechRef = useRef<() => void>(() => {});
-  holdSpeechRef.current = speech.hold;
-
-  /**
-   * Reopen the microphone after an answer was graded.
-   *
-   * This is a no-op when the learner paused the microphone, so pausing is
-   * always respected.
-   */
-  const resumeSpeech = useCallback(() => {
-    resumeSpeechRef.current();
-  }, []);
+  const startSpeechRef = useRef<() => void>(() => {});
+  startSpeechRef.current = speech.start;
 
   /**
    * Re-sync the client with the card the server considers current.
@@ -170,10 +154,9 @@ export function FlashcardSession({
         setIsCorrect(false);
         answeredCardRef.current = false;
         resetSpeechRef.current();
-        resumeSpeech();
       }, delayMs);
     },
-    [resumeSpeech],
+    [],
   );
 
   /**
@@ -190,7 +173,6 @@ export function FlashcardSession({
       if (!transcript.trim()) {
         answeredCardRef.current = false;
         resetSpeechRef.current();
-        resumeSpeech();
         return;
       }
 
@@ -247,7 +229,6 @@ export function FlashcardSession({
           setReveal(null);
           setError(null);
           resetSpeechRef.current();
-          resumeSpeech();
         } else {
           // A wrong answer shows the correct word in place of the card.
           // The microphone entered `processing` when the final transcript
@@ -274,7 +255,6 @@ export function FlashcardSession({
       card.index,
       isSubmitting,
       resyncCard,
-      resumeSpeech,
       scheduleAdvance,
       sessionId,
     ],
@@ -293,17 +273,15 @@ export function FlashcardSession({
   }, []);
 
   /**
-   * Open the microphone as soon as the section starts.
+   * Prepare the microphone for the section.
    *
-   * The learner asked for continuous speech practice, so the microphone is
-   * held open until they pause it. The browser only asks for permission on
-   * the first `start()`, which happens here.
+   * The microphone is a push-to-talk button: one tap opens it and it closes
+   * again once the answer has been graded. The learner never has to tap
+   * twice to speak.
    */
   useEffect(() => {
-    holdSpeechRef.current();
-
-    // Browsers block audio until the page sees a gesture, and the
-    // microphone opens on its own — so unlock the audio early.
+    // Browsers block audio until the page sees a gesture — so unlock the
+    // audio as soon as the learner touches anything.
     const unlockAudio = unlockAudioOnFirstGesture();
 
     return () => {
@@ -314,12 +292,13 @@ export function FlashcardSession({
   }, []);
 
   /**
-   * Pause or resume the microphone.
+   * Start the microphone for one answer.
    *
-   * The learner stays in control of when the microphone is open.
+   * Tapping the microphone opens it and it stays open until the answer has
+   * been graded, so a single tap is enough to speak.
    */
   function handleToggleMicrophone() {
-    toggleSpeechRef.current();
+    startSpeechRef.current();
   }
 
   /**
@@ -487,12 +466,11 @@ export function FlashcardSession({
                 onClick={handleToggleMicrophone}
                 interimTranscript={speech.interimTranscript}
                 disabled={isSubmitting}
-                isHolding={speech.isContinuous}
                 onReveal={handleReveal}
                 revealDisabled={isSubmitting}
               />
 
-              <MicStatus status={speech.status} isHolding={speech.isContinuous} />
+              <MicStatus status={speech.status} />
 
               <Card className="w-full p-4 shadow-soft">
                 <TextAnswerInput

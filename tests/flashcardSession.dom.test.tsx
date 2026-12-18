@@ -285,6 +285,23 @@ describe('FlashcardSession microphone flow', () => {
     });
   }
 
+  /**
+   * Tap the microphone so it opens for one answer.
+   *
+   * The microphone is a push-to-talk button, so nothing happens until the
+   * learner taps it. One tap is enough — the microphone closes again once
+   * the answer has been graded.
+   */
+  async function tapMic() {
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', { name: /tap the microphone to speak/i }),
+    );
+    await waitFor(() => expect(recognitions.length).toBeGreaterThan(0), {
+      timeout: 3000,
+    });
+  }
+
   /** The microphone must not be stuck in the processing state. */
   async function expectMicNotStuck() {
     await waitFor(
@@ -297,57 +314,50 @@ describe('FlashcardSession microphone flow', () => {
     );
   }
 
-  it('opens the microphone automatically when the section starts', async () => {
+  it('waits for a tap before the microphone opens', async () => {
     renderSession();
 
-    // No tap needed — the microphone is already listening.
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    // Nothing is recorded until the learner taps the microphone.
+    expect(recognitions.length).toBe(0);
     expect(
-      screen.getByRole('button', { name: /pause the microphone/i }),
+      screen.getByRole('button', { name: /tap the microphone to speak/i }),
     ).toBeInTheDocument();
   });
 
-  it('keeps the microphone open between answers', async () => {
+  it('opens the microphone with a single tap', async () => {
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
 
+    // One tap is enough — the learner does not have to tap twice.
+    expect(recognitions.length).toBe(1);
+  });
+
+  it('closes the microphone again after the answer was graded', async () => {
+    renderSession();
+
+    await tapMic();
     await speak('Wasser');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
       timeout: 3000,
     });
 
-    // The next card loads and the microphone is still held open, so the
-    // button offers a pause rather than a start.
+    // The next card loads and the microphone is closed, so the learner taps
+    // it once to speak the next word.
     await waitFor(
       () => {
-        expect(
-          screen.getByRole('button', { name: /pause the microphone/i }),
-        ).toBeInTheDocument();
+        expect(screen.getByText(/অনুগ্রহ করে/)).toBeInTheDocument();
       },
       { timeout: 5000 },
     );
-  });
-
-  it('stops listening when the learner pauses the microphone', async () => {
-    const user = userEvent.setup();
-    renderSession();
-
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
-
-    await user.click(
-      screen.getByRole('button', { name: /pause the microphone/i }),
-    );
-
-    // Paused — the button offers to start again.
     await waitFor(
       () => {
         expect(
-          screen.getByRole('button', { name: /tap to speak the german word/i }),
+          screen.getByRole('button', { name: /tap the microphone to speak/i }),
         ).toBeInTheDocument();
       },
-      { timeout: 3000 },
+      { timeout: 5000 },
     );
   });
 
@@ -355,8 +365,7 @@ describe('FlashcardSession microphone flow', () => {
     renderSession();
 
     // --- Card 1: correct spoken answer ---
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
-
+    await tapMic();
     await speak('Wasser');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -372,9 +381,7 @@ describe('FlashcardSession microphone flow', () => {
     );
 
     // --- Card 2: correct spoken answer ---
-    await waitFor(() => expect(recognitions.length).toBeGreaterThan(1), {
-      timeout: 3000,
-    });
+    await tapMic();
 
     await speak('bitte');
 
@@ -390,7 +397,7 @@ describe('FlashcardSession microphone flow', () => {
   it('frees the microphone when the second card answer is wrong', async () => {
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('Wasser');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -405,9 +412,7 @@ describe('FlashcardSession microphone flow', () => {
 
     verdict = 'incorrect';
 
-    await waitFor(() => expect(recognitions.length).toBeGreaterThan(1), {
-      timeout: 3000,
-    });
+    await tapMic();
     await speak('quatsch');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0, 1]), {
@@ -426,7 +431,7 @@ describe('FlashcardSession microphone flow', () => {
   it('recovers from a stale card submission and frees the microphone', async () => {
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('Wasser');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -442,9 +447,7 @@ describe('FlashcardSession microphone flow', () => {
     // The server rejects a repeated index with 409 — the deployed failure.
     serverCardIndex = 0;
 
-    await waitFor(() => expect(recognitions.length).toBeGreaterThan(1), {
-      timeout: 3000,
-    });
+    await tapMic();
     await speak('bitte');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0, 1]), {
@@ -458,7 +461,7 @@ describe('FlashcardSession microphone flow', () => {
   it('plays a sound when the answer is correct', async () => {
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('Wasser');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -474,7 +477,7 @@ describe('FlashcardSession microphone flow', () => {
     verdict = 'incorrect';
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('quatsch');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -489,7 +492,7 @@ describe('FlashcardSession microphone flow', () => {
     hasSingleCard = true;
     renderSession(onlyCard);
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('Wasser');
 
     await waitFor(
@@ -508,7 +511,7 @@ describe('FlashcardSession microphone flow', () => {
   it('never shows the answer when the answer is correct', async () => {
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('Wasser');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -529,7 +532,7 @@ describe('FlashcardSession microphone flow', () => {
     verdict = 'incorrect';
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('quatsch');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -556,7 +559,7 @@ describe('FlashcardSession microphone flow', () => {
     verdict = 'incorrect';
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('quatsch');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -576,7 +579,7 @@ describe('FlashcardSession microphone flow', () => {
     verdict = 'incorrect';
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('quatsch');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {
@@ -596,7 +599,7 @@ describe('FlashcardSession microphone flow', () => {
     verdict = 'incorrect';
     renderSession();
 
-    await waitFor(() => expect(recognitions.length).toBe(1), { timeout: 3000 });
+    await tapMic();
     await speak('quatsch');
 
     await waitFor(() => expect(submittedIndexes).toEqual([0]), {

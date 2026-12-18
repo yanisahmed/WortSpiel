@@ -32,16 +32,15 @@ async function seedIdentity(page: Page, id: string): Promise<void> {
 /**
  * Open a lesson from the dashboard and wait for the card screen.
  *
- * The microphone opens by itself, so the button offers a pause rather than
- * a start. The symbol stays a microphone in every state, because tapping it
- * is what starts or stops the microphone.
+ * The microphone is a push-to-talk button, so it stays closed until the
+ * learner taps it.
  */
 async function openLesson(page: Page): Promise<void> {
   await page.goto('/dashboard');
   await page.getByRole('button', { name: /start speaking lesson/i }).click();
   await page.waitForURL(/\/learn\//);
   await expect(
-    page.getByRole('button', { name: /pause the microphone/i }),
+    page.getByRole('button', { name: /tap the microphone to speak/i }),
   ).toBeVisible({ timeout: 15_000 });
 }
 
@@ -376,7 +375,7 @@ test.describe('WortSpiel learner journeys', () => {
     await page.getByRole('button', { name: /start speaking lesson/i }).click();
     await page.waitForURL(/\/learn\//);
     await expect(
-      page.getByRole('button', { name: /pause the microphone/i }),
+      page.getByRole('button', { name: /tap the microphone to speak/i }),
     ).toBeVisible({ timeout: 15_000 });
   });
 
@@ -504,27 +503,43 @@ test.describe('WortSpiel learner journeys', () => {
     await openLesson(page);
 
     await expect(
-      page.getByRole('button', { name: /pause the microphone/i }),
+      page.getByRole('button', { name: /tap the microphone to speak/i }),
     ).toBeVisible();
     await expect(page.getByLabel(/type the german word/i)).toBeVisible();
   });
 
+  test('one tap opens the microphone', async ({ page }) => {
+    await seedIdentity(page, 'e2e-single-tap');
+    await openLesson(page);
+
+    // A single tap is enough — the learner never has to tap twice.
+    await page
+      .getByRole('button', { name: /tap the microphone to speak/i })
+      .click();
+
+    await expect(
+      page.getByRole('button', { name: /listening/i }),
+    ).toBeVisible({ timeout: 15_000 });
+  });
+
   test('the learner can pause the microphone', async ({ page }) => {
-    // The microphone opens by itself when the lesson starts. That can take a
-    // moment when the browser is still busy with the previous journey.
+    // The microphone opens on a tap. That can take a moment when the browser
+    // is still busy with the previous journey.
     test.setTimeout(60_000);
 
     await seedIdentity(page, 'e2e-pause-microphone');
     await openLesson(page);
 
-    // Wait for the microphone to be open before pausing it.
-    const pauseButton = page.getByRole('button', { name: /pause the microphone/i });
-    await expect(pauseButton).toBeVisible({ timeout: 30_000 });
-    await pauseButton.click({ timeout: 30_000 });
+    // Open the microphone with one tap.
+    const micButton = page.getByRole('button', {
+      name: /tap the microphone to speak/i,
+    });
+    await expect(micButton).toBeVisible({ timeout: 30_000 });
+    await micButton.click({ timeout: 30_000 });
 
-    // Paused — the button offers to start again.
+    // The microphone is open, so the button now offers to pause it.
     await expect(
-      page.getByRole('button', { name: /tap to speak the german word/i }),
+      page.getByRole('button', { name: /listening/i }),
     ).toBeVisible({ timeout: 15_000 });
   });
 

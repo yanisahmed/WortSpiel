@@ -145,7 +145,7 @@ export function micStatusMessage(
     case 'listening':
       return isHolding
         ? 'Listening… speak the German word. Tap the mic to pause.'
-        : 'Listening…';
+        : 'Listening… speak the German word.';
     case 'processing':
       return 'Checking your answer…';
     case 'correct':

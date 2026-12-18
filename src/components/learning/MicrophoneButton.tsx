@@ -56,7 +56,7 @@ export function MicrophoneButton({
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-5">
         <div className="relative grid place-items-center">
           {isListening ? <PulseRing /> : null}
 
@@ -67,7 +67,7 @@ export function MicrophoneButton({
             aria-label={label}
             whileTap={{ scale: 0.94 }}
             className={cn(
-              'relative grid size-24 place-items-center rounded-full text-white shadow-lg transition-colors disabled:opacity-60',
+              'relative grid size-20 place-items-center rounded-full text-white shadow-lg transition-colors disabled:opacity-60',
               isListening && 'bg-destructive',
               isProcessing && 'bg-warning',
               isCorrect && 'bg-success',
@@ -81,9 +81,9 @@ export function MicrophoneButton({
             )}
           >
             {isBlocked ? (
-              <MicOff className="size-9" aria-hidden="true" />
+              <MicOff className="size-7" aria-hidden="true" />
             ) : (
-              <Mic className="size-9" aria-hidden="true" />
+              <Mic className="size-7" aria-hidden="true" />
             )}
           </motion.button>
         </div>
@@ -96,9 +96,9 @@ export function MicrophoneButton({
             aria-label="Show the answer"
             title="Show the answer"
             whileTap={{ scale: 0.94 }}
-            className="grid size-11 place-items-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-secondary/60 disabled:pointer-events-none disabled:opacity-50"
+            className="grid size-10 place-items-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors hover:bg-secondary/60 disabled:pointer-events-none disabled:opacity-50"
           >
-            <RefreshCw className="size-5" aria-hidden="true" />
+            <RefreshCw className="size-4" aria-hidden="true" />
           </motion.button>
         ) : null}
       </div>
@@ -137,11 +137,11 @@ export function buttonLabel(status: MicState, isHolding = false): string {
     case 'idle':
       return isHolding
         ? 'Pause the microphone'
-        : 'Tap to speak the German word';
+        : 'Tap the microphone to speak';
     case 'listening':
       return isHolding
         ? 'Pause the microphone'
-        : 'Listening — tap to stop';
+        : 'Listening — speak the German word';
     case 'processing':
       return 'Checking your answer';
     case 'correct':
